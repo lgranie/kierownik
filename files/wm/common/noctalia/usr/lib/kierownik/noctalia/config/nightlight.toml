@@ -7,3 +7,9 @@ enabled = true
 schedule = "geolocation"
 dayTemperature = 6500
 nightTemperature = 3400
+
+# kierownik/nightlight plugin settings
+[plugin_settings."kierownik/nightlight"]
+night_palette_source = "custom"
+night_palette = "Ristretto"
+night_wallpapers_dir = "~/Pictures/Wallpapers-Night"
