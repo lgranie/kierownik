@@ -912,7 +912,7 @@ cmd_probe() {
     printf 'base: detached (slate only, so tablet mode)\n'
   fi
   printf 'wvkbd: unit %s, %s\n' "$(wvkbd_unit_state)" \
-    "$(command -v wvkbd-mobintl || printf '<binary missing>')"
+    "$(command -v wvkbd-deskintl || printf '<binary missing>')"
 
   printf '\n== shell (Noctalia) ==\n'
   printf 'noctalia: %s\n' "$(command -v noctalia || printf '<not found>')"

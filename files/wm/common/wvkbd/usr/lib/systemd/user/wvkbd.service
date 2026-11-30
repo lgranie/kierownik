@@ -7,6 +7,8 @@ StartLimitIntervalSec=0
 After=network.target graphical-session-pre.target
 PartOf=graphical-session.target
 ConditionEnvironment=XDG_RUNTIME_DIR
+# Without a start limit a missing binary would restart forever: skip instead.
+ConditionPathExists=/usr/bin/wvkbd-deskintl
 
 [Service]
 Type=simple

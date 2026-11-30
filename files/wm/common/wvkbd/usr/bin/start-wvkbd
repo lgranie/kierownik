@@ -8,9 +8,10 @@ PID_FILE="${XDG_RUNTIME_DIR}/wvkbd.pid"
 rm -f "${PID_FILE}"
 
 # Start hidden; --auto shows on text-input focus, hides on unfocus.
-# Use the 'simple' layer which includes visible modifier keys (Ctrl, Alt, Super)
-# This is important for tablet mode where users need to exit scratchpad with SUPER+?
-/usr/bin/wvkbd-mobintl -L 240 --hidden --auto -l simple &
+# The package ships the deskintl layout set only (no mobintl, no 'simple'
+# layer); its full layer keeps Ctrl, Alt and Super on screen, which tablet mode
+# needs to leave the scratchpad with SUPER+?.
+/usr/bin/wvkbd-deskintl -L 240 --hidden --auto &
 PID=$!
 
 echo "${PID}" >"${PID_FILE}"
