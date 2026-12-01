@@ -8,6 +8,8 @@ modules:
         - dnf-makecache.timer
         - gssproxy.service
         - irqbalance.service
+        - lvm2-monitor.service
+        - mdmonitor.service
         - NetworkManager-wait-online.service
         - nfs-client.target
         - passim.service

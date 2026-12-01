@@ -17,6 +17,8 @@ modules:
         - pcscd.service
         - pcscd.socket
         - systemd-homed
+      masked:
+        - accounts-daemon.service
 
   - type: script
     snippets:
