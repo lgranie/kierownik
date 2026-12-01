@@ -58,14 +58,30 @@ local function saveState()
     if encoded then noctalia.writeFile(path, encoded) end
 end
 
-local function setWallpaperDir(dir)
+local function setWallpaperDir(dir, cb)
     -- Wrap in double quotes for TOML config-set argument
     local escaped = string.gsub(dir, '"', '\\"')
     noctalia.runAsync({ "noctalia", "msg", "config-set", "wallpaper.directory", '"' .. escaped .. '"' }, function(result)
         if result.exitCode ~= 0 then
             noctalia.log("NightLight: failed to set wallpaper.directory: " .. tostring(result.stderr))
         end
+        if cb then cb() end
     end)
+end
+
+local function stripQuotes(value)
+    -- Earlier versions saved config-get output, which is TOML text, so stored
+    -- values carry literal quote layers.
+    local out = noctalia.string.trim(value)
+    while #out >= 2 do
+        local first, last = string.sub(out, 1, 1), string.sub(out, -1)
+        if (first == '"' and last == '"') or (first == "'" and last == "'") then
+            out = noctalia.string.trim(string.sub(out, 2, -2))
+        else
+            break
+        end
+    end
+    return out
 end
 
 local function fail(msg)
@@ -133,18 +149,6 @@ local function saveDayWallpapers()
         end
     end
     return saved
-end
-
-local function getDefaultWallpaper(cb)
-    local ok = noctalia.runAsync({ "noctalia", "msg", "wallpaper-get" }, function(result)
-        if result.exitCode ~= 0 then
-            cb(nil)
-            return
-        end
-        local path = noctalia.string.trim(result.stdout or "")
-        if path == "" then cb(nil) else cb(path) end
-    end)
-    if not ok then cb(nil) end
 end
 
 local function restoreDayWallpapers()
@@ -228,56 +232,52 @@ end
 
 local function enterNight(cfg)
     missing_logged = false
-    noctalia.runAsync({ "noctalia", "msg", "config-get", "wallpaper.directory" }, function(result)
-        if result.exitCode == 0 then
-            state.day_wallpaper_dir = noctalia.string.trim(result.stdout or "")
-            saveState()
-        else
-            noctalia.log("NightLight: failed to get day wallpaper.directory: " .. tostring(result.stderr))
+    local night = { source = cfg.source, name = cfg.name }
+    -- Snapshot everything day-related before any night mutation, otherwise a
+    -- config reload can hand us night wallpapers as the day ones.
+    local day_dir = noctalia.getSetting("wallpaper.directory")
+    if type(day_dir) == "string" then
+        state.day_wallpaper_dir = day_dir
+        saveState()
+    end
+    getCurrentScheme(function(current, err)
+        if not current then
+            busy = false
+            fail(err or "could not read current palette")
+            return
         end
-        
-        setWallpaperDir(normalizeDir(cfg.dir))
-        
-        getCurrentScheme(function(current, err)
-            if not current then
+        local already = current.source == night.source and current.name == night.name
+        if not already then
+            state.day_scheme = current
+            state.day_wallpapers = saveDayWallpapers()
+            local def = noctalia.getSetting("wallpaper.default.path")
+            if type(def) == "string" and def ~= "" then
+                state.day_default = def
+            end
+            saveState()
+        end
+        setWallpaperDir(normalizeDir(cfg.dir), function()
+            if not night_wallpaper_set then
+                night_wallpaper_set = true
+                setNightWallpaper(cfg)
+            end
+            if already then
                 busy = false
-                fail(err or "could not read current palette")
-                return
-            end
-            local night = { source = cfg.source, name = cfg.name }
-            local already = current.source == night.source and current.name == night.name
-            if not already then
-                state.day_scheme = current
-                state.day_wallpapers = saveDayWallpapers()
+                state.active = "night"
                 saveState()
-            end
-            getDefaultWallpaper(function(def)
-                if def and not already then
-                    state.day_default = def
-                    saveState()
-                end
-                if already then
+                fail_notified = false
+            else
+                applyScheme(night, function(ok, setErr)
                     busy = false
                     state.active = "night"
                     saveState()
-                    fail_notified = false
-                else
-                    applyScheme(night, function(ok, setErr)
-                        busy = false
-                        state.active = "night"
-                        saveState()
-                        if ok then
-                            fail_notified = false
-                        else
-                            fail("night palette '" .. night.source .. " " .. night.name .. "' failed: " .. setErr)
-                        end
-                    end)
-                end
-                if not night_wallpaper_set then
-                    night_wallpaper_set = true
-                    setNightWallpaper(cfg)
-                end
-            end)
+                    if ok then
+                        fail_notified = false
+                    else
+                        fail("night palette '" .. night.source .. " " .. night.name .. "' failed: " .. setErr)
+                    end
+                end)
+            end
         end)
     end)
 end
@@ -285,7 +285,7 @@ end
 local function enterDay()
     missing_logged = false
     night_wallpaper_set = false
-    if type(state.day_wallpaper_dir) == "string" and state.day_wallpaper_dir ~= "" then
+    if type(state.day_wallpaper_dir) == "string" then
         setWallpaperDir(state.day_wallpaper_dir)
     end
     local day = state.day_scheme
@@ -321,6 +321,27 @@ local function enterDay()
             fail_notified = false
         end
     end)
+end
+
+local function healState()
+    -- Drop values saved by the old config-get round trip and any "day" state
+    -- that actually points into the night folder.
+    local night_dir = normalizeDir(nightConfig().dir)
+    local night_prefix = night_dir .. "/"
+    local function underNightDir(path)
+        return type(path) == "string" and string.sub(noctalia.expandPath(path), 1, #night_prefix) == night_prefix
+    end
+    if type(state.day_wallpaper_dir) == "string" then
+        local dir = stripQuotes(state.day_wallpaper_dir)
+        state.day_wallpaper_dir = (dir ~= night_dir) and dir or nil
+    end
+    if underNightDir(state.day_default) then state.day_default = nil end
+    if type(state.day_wallpapers) == "table" then
+        for connector, path in pairs(state.day_wallpapers) do
+            if underNightDir(path) then state.day_wallpapers[connector] = nil end
+        end
+    end
+    saveState()
 end
 
 local function onNightLightChange(nl)
@@ -382,7 +403,7 @@ end
 function onExit(_signal, reason)
     if (reason == "disable" or reason == "uninstall") and state.active == "night" then
         restoreDayWallpapers()
-        if type(state.day_wallpaper_dir) == "string" and state.day_wallpaper_dir ~= "" then
+        if type(state.day_wallpaper_dir) == "string" then
             setWallpaperDir(state.day_wallpaper_dir)
         end
         local day = state.day_scheme
@@ -398,6 +419,7 @@ end
 
 noctalia.setUpdateInterval(5000)
 loadState()
+healState()
 
 -- Register nightlight watch (v5.5+). The callback receives a table:
 -- { enabled, force, active, transitioning, currentTemperature, targetTemperature,

@@ -14,8 +14,8 @@ it tracks the user's theme preference rather than the sun.
 
 ## Requirements
 
-Install `noctalia` on `PATH` (the plugin calls `noctalia msg color-scheme-get`,
-`color-scheme-set`, and `wallpaper-get`).
+Install `noctalia` on `PATH` (the plugin calls `noctalia msg color-scheme-get`
+and `color-scheme-set`; wallpaper settings are read through the plugin API).
 
 Noctalia 5.5+ is required for the built-in night light watch hook.
 

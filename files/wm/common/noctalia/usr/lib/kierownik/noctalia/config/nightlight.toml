@@ -1,12 +1,11 @@
-# Night Light: enable with a clock schedule so it is on at night
-# regardless of geolocation. kierownik/nightlight plugin reads noctalia's
-# gamma state (logs "[gamma] target ... force=...") and applies the night
-# palette + wallpapers while active, restoring user settings on exit.
+# Night Light: enable so gamma follows the [location] sunrise/sunset
+# schedule. kierownik/nightlight plugin reads noctalia's gamma state and
+# applies the night palette + wallpapers while active, restoring user
+# settings on exit.
 [nightlight]
 enabled = true
-schedule = "geolocation"
-dayTemperature = 6500
-nightTemperature = 3400
+temperature_day = 6500
+temperature_night = 3400
 
 # kierownik/nightlight plugin settings
 [plugin_settings."kierownik/nightlight"]
