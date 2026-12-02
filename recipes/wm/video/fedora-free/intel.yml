@@ -9,4 +9,6 @@ modules:
         - libigfxcmrt
         - libva-intel-media-driver
         - libva-utils
+        - mesa-vulkan-drivers
+        - vulkan-tools
 ...

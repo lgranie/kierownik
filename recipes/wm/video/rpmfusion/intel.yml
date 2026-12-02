@@ -16,6 +16,7 @@ modules:
         - intel-gmmlib
         - intel-mediasdk
         - libvpl
+        - mesa-vulkan-drivers-freeworld
     replace:
       - from-repo: rpmfusion-nonfree
         allow-erasing: true

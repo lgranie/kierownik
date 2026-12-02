@@ -71,7 +71,7 @@ max_duration_secs = 60
 # .en models are English-only but faster and more accurate for English
 # large-v3-turbo is faster than large-v3 with minimal accuracy loss (recommended for GPU)
 # Or provide absolute path to a custom .bin model file
-model = "base.en"
+model = "small.en"
 
 # Language for transcription
 # Options:
@@ -94,11 +94,11 @@ translate = false
 # causing slower transcription. For different-vendor setups (e.g., Intel iGPU +
 # NVIDIA dGPU), use VOXTYPE_VULKAN_DEVICE=nvidia instead (simpler).
 # Use gpu_device for same-vendor GPUs or precise index control.
-# gpu_device = 1
+gpu_device = 0
 
 # Enable flash attention for GPU inference (default: false)
 # Reduces memory usage (~75%) and improves speed (~10%) on CUDA/Vulkan.
-# flash_attention = false
+flash_attention = true
 
 # Initial prompt to provide context for transcription
 # Use this to hint at terminology, proper nouns, or formatting conventions.
