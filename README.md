@@ -4,7 +4,7 @@ Kierownik is a personal operating system built with [BlueBuild](https://blue-bui
 
 * [krw-5290](https://github.com/lgranie/kierownik/blob/main/recipes/krw-5290.yml) — **Dell Latitude 5290 2-in-1** — Hyprland
 * [krw-8745](https://github.com/lgranie/kierownik/blob/main/recipes/krw-8745.yml) — **Chuwi AuBox 8745** — Hyprland
-* [krw-N100](https://github.com/lgranie/kierownik/blob/main/recipes/krw-N100.yml) — headless server (Intel N100)
+* [krw-x4cxl](https://github.com/lgranie/kierownik/blob/main/recipes/krw-x4cxl.yml) — headless server (Intel x4cxl)
 * [krw-wsl](https://github.com/lgranie/kierownik/blob/main/recipes/krw-wsl.yml) — WSL
 
 Kierownik ships with:
@@ -61,6 +61,24 @@ bluebuild generate-iso --iso-name krw-5290.iso image ghcr.io/lgranie/krw-5290:la
 or use mise taks ( use run0 )
 ```bash
 mise run build:iso 5290
+```
+
+### USB installer (bootc-native)
+
+Requires `bcvk` on the host (used by `build:qcow2` and `build:raw`).
+
+```bash
+mise run build:raw 5290
+# dd /tmp/output/krw-5290.raw to USB, boot it, then on the live system:
+krw bootc:install-to-disk
+```
+
+Asks target disk + hibernation, installs via `bootc install to-filesystem` (network required), reboot lands on firstboot user setup.
+
+VM test (boots raw as USB + blank target disk, `--installed` boots the target after install):
+
+```bash
+mise run vm:raw x4cxl [--installed]
 ```
 
 ### WSL

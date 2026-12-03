@@ -1,0 +1,260 @@
+#!/usr/bin/env bash
+
+#MISE description="Minimal Kierownik installer (bootc, no ostree)"
+
+# Live USB installer. Boots a minimal krw-installer image, asks:
+#   1. user info        (prefilled defaults; no password here)
+#   2. timezone         (default Europe/Paris)
+#   3. hibernation      (yes/no; swap partition = RAM + resume karg)
+#   4. target image     (krw-8745 | krw-5290 | krw-vm)
+# then wipes a target disk and installs via `bootc install to-filesystem`.
+# User account itself is created at target first boot by kierownik `firstboot`
+# (pre-seeded answers + KIER_AUTO=1; password asked once, securely, on target).
+#
+# Env overrides: INSTALL_REF, INSTALL_REGISTRY, INSTALL_TAG,
+#   KIER_FULLNAME, KIER_USERNAME, KIER_EMAIL, KIER_TIMEZONE, KIER_HOSTNAME.
+
+set -euo pipefail
+
+clear 2>/dev/null || true
+
+MNT=/mnt/kier-target
+
+# ---------- defaults ----------
+FULLNAME="${KIER_FULLNAME:-Laurent Granie}"
+USERNAME="${KIER_USERNAME:-lgranie}"
+EMAIL="${KIER_EMAIL:-laurent.granie@codeberg.org}"
+TIMEZONE="${KIER_TIMEZONE:-Europe/Paris}"
+HOSTNAME="${KIER_HOSTNAME:-kierownik}"
+INSTALL_REGISTRY="${INSTALL_REGISTRY:-ghcr.io/lgranie}"
+INSTALL_TAG="${INSTALL_TAG:-latest}"
+INSTALL_REF="${INSTALL_REF:-}"
+
+if [ "$(id -u)" -ne 0 ]; then
+  echo "must run as root" >&2
+  exit 1
+fi
+
+for bin in bootc sfdisk mkfs.vfat mkfs.btrfs mkswap lsblk gum findmnt udevadm blkid podman systemd-firstboot; do
+  command -v "$bin" >/dev/null || {
+    echo "missing: $bin" >&2
+    exit 1
+  }
+done
+
+# ---------- target disk ----------
+boot_src="$(findmnt -no SOURCE /)"
+boot_disk=""
+for bsrc in "$boot_src" "$(findmnt -no SOURCE /sysroot 2>/dev/null || true)"; do
+  bsrc="${bsrc%%\[*}" # strip ostree [/...] suffix
+  [[ "$bsrc" == /dev/* ]] || continue
+  boot_disk="$(lsblk -no PKNAME "$bsrc" 2>/dev/null || true)"
+  if [[ -z "$boot_disk" && "$(lsblk -no TYPE "$bsrc" 2>/dev/null || true)" == "disk" ]]; then
+    boot_disk="$(basename "$bsrc")"
+  fi
+  [[ -n "$boot_disk" ]] && break
+done
+
+rows=()
+while IFS= read -r disk; do
+  [[ "$disk" == /dev/zram* ]] && continue
+  [[ -n "$boot_disk" && "$disk" == "/dev/$boot_disk" ]] && continue
+  if lsblk -lno MOUNTPOINT "$disk" 2>/dev/null | grep -Eq '^/(boot|sysroot|ostree)'; then
+    continue # live/installer media mounted here, never a target
+  fi
+  info="$(lsblk -dno SIZE,MODEL,TRAN "$disk" 2>/dev/null || true)"
+  rows+=("$disk $info")
+done < <(lsblk -dnpo NAME,TYPE -r | awk '$2=="disk" {print $1}')
+
+if [ "${#rows[@]}" -eq 0 ]; then
+  echo "no target disks found" >&2
+  lsblk -dnpo NAME,SIZE,MODEL,TRAN,TYPE
+  exit 1
+fi
+
+pick="$(printf '%s\n' "${rows[@]}" | gum choose --header "Target disk (WIPED)")"
+[ -n "${pick:-}" ] || exit 0
+disk="${pick%% *}"
+[ -b "$disk" ] || {
+  echo "not a block device: $disk" >&2
+  exit 1
+}
+
+# ---------- user info (non-secret, prefilled) ----------
+FULLNAME="$(gum input --value "$FULLNAME" --placeholder "Full name")"
+[ -n "$FULLNAME" ] || FULLNAME="${KIER_FULLNAME:-Laurent Granie}"
+FULLNAME="${FULLNAME//[$'\n\r']/ }" # no newlines; file is key=value
+
+while :; do
+  USERNAME="$(gum input --value "$USERNAME" --placeholder "Username")"
+  if [[ "$USERNAME" =~ ^[a-z][a-z0-9._-]*$ ]] && [ "${#USERNAME}" -ge 2 ]; then break; fi
+  gum style --border thick "Username: lowercase start; only [a-z0-9._-]; min 2 chars"
+done
+
+while :; do
+  EMAIL="$(gum input --value "$EMAIL" --placeholder "Email")"
+  if [[ "$EMAIL" =~ ^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$ ]]; then break; fi
+  gum style --border thick "Invalid email format"
+done
+
+# ---------- timezone ----------
+mapfile -t zones < <(timedatectl list-timezones 2>/dev/null || find /usr/share/zoneinfo -mindepth 2 -type f 2>/dev/null | sed 's|/usr/share/zoneinfo/||')
+while :; do
+  TIMEZONE="$(printf '%s\n' "${zones[@]}" | gum filter --limit 1 --value "$TIMEZONE" --placeholder "Timezone" || true)"
+  [ -n "$TIMEZONE" ] && [ -e "/usr/share/zoneinfo/$TIMEZONE" ] && break
+  TIMEZONE="Europe/Paris"
+  gum style --border thick "Invalid timezone, using Europe/Paris"
+  break
+done
+
+# ---------- hibernation ----------
+hib=no
+if gum confirm "Enable hibernation? (swap partition = RAM size)"; then
+  hib=yes
+fi
+# round up: a truncated MiB count makes swap smaller than RAM, and the swap
+# header eats a little more, so hibernation checks fail by a few hundred KB
+mem_mb="$(awk '/^MemTotal:/ {printf "%d", ($2+1023)/1024 + 64}' /proc/meminfo)"
+
+# ---------- image ----------
+if [ -z "$INSTALL_REF" ]; then
+  img="$(gum choose --header "Install which image?" krw-8745 krw-5290 krw-vm)"
+  [ -n "${img:-}" ] || exit 0
+  INSTALL_REF="$INSTALL_REGISTRY/$img:$INSTALL_TAG"
+fi
+ref="${INSTALL_REF#docker://}"
+
+src="docker://$ref"
+if podman image exists "$ref" 2>/dev/null; then
+  src="containers-storage:$ref" # image already local, no pull
+fi
+
+# ---------- confirm ----------
+plan=(
+  "User:  $FULLNAME <$EMAIL>"
+  "Login: $USERNAME"
+  "TZ:    $TIMEZONE"
+  "Image: $ref"
+  "Disk:  $disk (ALL DATA WIPED)"
+  "ESP:   512MiB"
+  "Root:  btrfs (rest)"
+  "Hibernation: $hib"
+)
+if [ "$hib" = yes ]; then plan+=("Swap:  ${mem_mb}MiB"); fi
+gum style --border thick "${plan[@]}"
+gum confirm "WIPE $disk and install?" || {
+  echo "Cancelled, disk untouched."
+  exit 0
+}
+
+part() {
+  if [[ "$disk" =~ [0-9]$ ]]; then printf '%sp%s' "$disk" "$1"; else printf '%s%s' "$disk" "$1"; fi
+}
+
+# ---------- partition ----------
+echo "Partitioning $disk (UEFI)"
+umount -R "$MNT" 2>/dev/null || true             # stale mount from an aborted run
+umount -R /run/bootc/storage 2>/dev/null || true # bootc scratch mount of the target
+table='label: gpt
+unit: sectors
+size=512MiB, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name="ESP"'
+if [ "$hib" = yes ]; then
+  table+=$'\nsize='"${mem_mb}"'MiB, type=0657FD6D-A4AB-43C4-84E5-0933C84B4F4F, name="swap"'
+fi
+table+=$'\ntype=4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709, name="root"'
+printf '%s\n' "$table" | sfdisk --wipe always --wipe-partitions always "$disk"
+udevadm settle --timeout=10 || true
+
+if [ "$hib" = yes ]; then
+  esp="$(part 1)"
+  swap="$(part 2)"
+  root="$(part 3)"
+else
+  esp="$(part 1)"
+  root="$(part 2)"
+fi
+
+mkfs.vfat -F32 -n ESP "$esp" >/dev/null
+mkfs.btrfs -f -L kier-root "$root" >/dev/null
+swap_uuid=""
+if [ "$hib" = yes ]; then
+  mkswap -L kier-swap "$swap" >/dev/null
+  swap_uuid="$(blkid -s UUID -o value "$swap")"
+fi
+
+mkdir -p "$MNT"
+mount "$root" "$MNT"
+mkdir -p "$MNT/boot/efi"
+mount "$esp" "$MNT/boot/efi"
+trap 'umount -R "$MNT" 2>/dev/null || true' EXIT
+
+# ---------- install (bootc only, no ostree) ----------
+# bootc <= 1.17.1 reads the booted commit with `ostree rev-parse --single`,
+# which fails on live media holding more than one commit object
+# (bootc-dev/bootc#1343). Keep a single commit; live media has no rollback.
+if [ -d /ostree/repo ] && ! ostree --repo=/ostree/repo rev-parse --single >/dev/null 2>&1; then
+  repo=/ostree/repo
+  commits="$(find "$repo/objects" -name '*.commit' | sed 's|.*/objects/||;s|/||;s|\.commit$||')"
+  # keep the deployment ref; drop container blob refs so their commits are removable
+  keep="$(ostree --repo="$repo" rev-parse "$(ostree --repo="$repo" refs --list | grep -v '^ostree/container/' | head -n1)" 2>/dev/null || true)"
+  [ -n "$keep" ] || keep="$(printf '%s\n' "$commits" | head -n1)"
+  ostree --repo="$repo" refs --list | grep '^ostree/container/' |
+    xargs -r -n1 ostree --repo="$repo" refs --delete >/dev/null 2>&1 || true
+  for c in $commits; do
+    [ "$c" = "$keep" ] || ostree --repo="$repo" prune --delete-commit="$c" >/dev/null 2>&1 || true
+  done
+  ostree --repo="$repo" rev-parse --single >/dev/null
+fi
+
+echo "Installing $ref from $src"
+kargs=()
+if [ "$hib" = yes ]; then kargs+=(--karg "resume=UUID=$swap_uuid"); fi
+bootc install to-filesystem \
+  --source-imgref "$src" \
+  --target-imgref "$ref" \
+  "${kargs[@]}" \
+  "$MNT"
+
+# ---------- target config ----------
+# The installed root holds only /boot and /ostree; /etc lives in the deployment.
+mount -o remount,rw "$MNT" 2>/dev/null || true
+dep_etc=""
+for d in "$MNT"/ostree/deploy/*/deploy/*.0/etc; do
+  [ -d "$d" ] && dep_etc="$d" && break
+done
+[ -n "$dep_etc" ] || {
+  echo "no target /etc found under $MNT/ostree/deploy" >&2
+  exit 1
+}
+
+if [ "$hib" = yes ]; then
+  printf 'UUID=%s none swap defaults 0 0\n' "$swap_uuid" >>"$dep_etc/fstab"
+fi
+
+# pre-seed kierownik firstboot (non-secret only; password asked once on target;
+# firstboot applies timezone and hostname)
+mkdir -p "$dep_etc/kierownik"
+ans="$dep_etc/kierownik/firstboot-answers"
+umask 077
+{
+  printf 'KIER_AUTO=1\n'
+  printf 'FULLNAME=%s\n' "$FULLNAME"
+  printf 'USERNAME=%s\n' "$USERNAME"
+  printf 'EMAIL=%s\n' "$EMAIL"
+  printf 'TIMEZONE=%s\n' "$TIMEZONE"
+  printf 'HOSTNAME=%s\n' "$HOSTNAME"
+} >"$ans"
+chmod 600 "$ans"
+
+# ---------- done ----------
+trap - EXIT
+umount -R "$MNT"
+
+gum style --border thick "Installed $ref on $disk" "Remove USB, then reboot." \
+  "First boot: asks password once, creates user ($USERNAME)." \
+  "Timezone $TIMEZONE." \
+  "$([ "$hib" = yes ] && echo 'Hibernation on; verify krw hibernation:test' || echo 'Hibernation off.')"
+if [ "$hib" = yes ]; then echo "Swap ${mem_mb}MiB + resume=UUID=$swap_uuid."; fi
+if gum confirm "Reboot now?"; then
+  systemctl reboot
+fi

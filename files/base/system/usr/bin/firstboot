@@ -12,6 +12,8 @@ if homectl list --json=short | jq -e '. | length > 0' >/dev/null; then
   exit 0
 fi
 
+trap '/usr/bin/firstboot;' EXIT
+trap '/usr/bin/firstboot;' SIGINT
 
 FULLNAME="Laurent Granie"
 USERNAME="lgranie"
@@ -20,6 +22,23 @@ PASSWORD="changeme"
 DOTSREPO="https://codeberg.org/lgranie/mise-dots.git"
 TIMEZONE="Europe/Paris"
 HOSTNAME="kier-vm"
+
+# Pre-seeded answers from kierownik installer (non-secret only, key=value lines).
+# KIER_AUTO=1: skip menus/user-info prompts, ask password once, auto-setup.
+KIER_AUTO=0
+KIER_ANSWERS="${KIER_ANSWERS:-/etc/kierownik/firstboot-answers}"
+if [ -r "$KIER_ANSWERS" ]; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+    KIER_AUTO=*) KIER_AUTO="${line#*=}" ;;
+    FULLNAME=*) FULLNAME="${line#*=}" ;;
+    USERNAME=*) USERNAME="${line#*=}" ;;
+    EMAIL=*) EMAIL="${line#*=}" ;;
+    TIMEZONE=*) TIMEZONE="${line#*=}" ;;
+    HOSTNAME=*) HOSTNAME="${line#*=}" ;;
+    esac
+  done < "$KIER_ANSWERS"
+fi
 
 main_menu() {
   local choice=""
@@ -59,8 +78,6 @@ main_menu() {
 }
 
 create_account() {
-  local confirm_password=""
-
   while :; do
     FULLNAME=$(gum input --value "$FULLNAME" --placeholder "Enter Full name")
 
@@ -119,6 +136,13 @@ create_account() {
     clear && break
   done
 
+  ask_password
+}
+
+# Password only; secret, never pre-seeded.
+ask_password() {
+  local confirm_password=""
+
   while :; do
     while :; do
       PASSWORD=$(gum input --password --placeholder "Enter password")
@@ -154,7 +178,7 @@ select_timezone() {
   mapfile -t zones < <(timedatectl list-timezones)
 
   while :; do
-    TIMEZONE=$(printf "%s\n" "${zones[@]}" | gum filter --limit 1 --placeholder "Search")
+    TIMEZONE=$(printf "%s\n" "${zones[@]}" | gum filter --limit 1 --value "$TIMEZONE" --placeholder "Search")
     [[ -n "$TIMEZONE" ]] && clear && break
     clear
     gum style --border thick "Timezone selection is required" 2>/dev/null
@@ -210,19 +234,39 @@ EOF
   SUBRANGE="524288-$(( 524288 + 65536 ))"
   usermod --add-subuids $SUBRANGE --add-subgids $SUBRANGE $USERNAME
 
-  # Register u2f key
-  if command -v pamu2fcfg >/dev/null 2>&1; then
+  # Register FIDO2 key (optional)
+  if [ "$KIER_AUTO" != 1 ] && command -v pamu2fcfg >/dev/null 2>&1 && gum confirm "Register FIDO2 security key now? (touch key when prompted)"; then
     pamu2fcfg -u $USERNAME >> /etc/u2f_mappings
   fi
 
   unset NEWPASSWORD
   unset PASSWORD
 
+  # remove pre-seeded answers (no secrets kept on disk)
+  if [ -f "$KIER_ANSWERS" ]; then
+    shred -u "$KIER_ANSWERS" 2>/dev/null || rm -f "$KIER_ANSWERS"
+  fi
+
   trap '' EXIT
   trap '' SIGINT
   touch /var/lib/firstboot.done
   exit 0
 }
+
+# KIER_AUTO: prefilled user info + timezone; ask password once; no menus.
+if [ "$KIER_AUTO" = 1 ]; then
+  clear
+  gum style --border thick \
+    "Kierownik setup" \
+    "Full name: $FULLNAME" \
+    "Username:  $USERNAME" \
+    "Email:     $EMAIL" \
+    "Timezone:  $TIMEZONE" \
+    "Hostname:  $HOSTNAME"
+  ask_password
+  setup
+  exit 0
+fi
 
 sleep 5
 clear
