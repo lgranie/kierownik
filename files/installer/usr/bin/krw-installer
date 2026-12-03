@@ -175,6 +175,7 @@ else
 fi
 
 mkfs.vfat -F32 -n ESP "$esp" >/dev/null
+esp_uuid="$(blkid -s UUID -o value "$esp")"
 mkfs.btrfs -f -L kier-root "$root" >/dev/null
 swap_uuid=""
 if [ "$hib" = yes ]; then
@@ -227,6 +228,7 @@ done
   exit 1
 }
 
+printf 'UUID=%s /boot/efi vfat umask=0077,shortname=winnt 0 2\n' "$esp_uuid" >>"$dep_etc/fstab"
 if [ "$hib" = yes ]; then
   printf 'UUID=%s none swap defaults 0 0\n' "$swap_uuid" >>"$dep_etc/fstab"
 fi
