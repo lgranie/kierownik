@@ -1,4 +1,9 @@
 # App theming: palette-driven configs for terminals, apps, compositor.
+[theme]
+builtin = "Dracula"
+mode = "dark"
+source = "builtin"
+
 [theme.templates]
 builtin_ids = ["btop", "foot", "gtk3", "gtk4", "hyprland", "qt"]
 community_ids = ["opencode", "brave", "zed", "bat", "fzf", "herdr", "lazygit", "yazi"]
