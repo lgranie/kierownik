@@ -4,5 +4,5 @@
 # Guest GPU is virtio-gpu, so bare-metal VA-API media drivers
 # (intel/amd variants) stay out: no silicon to drive.
 modules:
-  - from-file: wm/video/negativo17/common.yml
+  - from-file: wm/video/rpmfusion/common.yml
 ...

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Run raw USB installer in VM (blank target disk)"
-#USAGE arg "<target>" help="Target environment" { choices "5290" "8745" "vm" "x4cxl"}
+#USAGE arg "<target>" help="Target environment" { choices "5290" "8745" "vm" "x4cxl" "installer"}
 #USAGE flag "--installed" help="Boot installed target disk instead of USB"
 set -oue pipefail
 

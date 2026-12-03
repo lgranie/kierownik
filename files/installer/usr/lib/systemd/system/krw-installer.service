@@ -1,0 +1,20 @@
+[Unit]
+Description=Kierownik minimal installer
+Conflicts=getty@tty1.service kmsconvt@tty1.service console-getty.service
+Before=getty@tty1.service kmsconvt@tty1.service console-getty.service greetd.service
+
+[Service]
+Type=oneshot
+Environment=TERM=linux
+# bootc runs as initrc_t here; it needs the permissive fallback to install
+Environment=BOOTC_SETENFORCE0_FALLBACK=1
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+ExecStart=/usr/bin/krw-installer
+
+[Install]
+WantedBy=multi-user.target

@@ -19,11 +19,13 @@ modules:
   - from-file: base/all.yml
   - from-file: vm/all.yml
 
+  - from-file: cpu/hibernation/common.yml
+
   - from-file: cpu/common/realtime.yml
   - from-file: cpu/common/hardening.yml
 
   - from-file: wm/common.yml
-  - from-file: wm/video/negativo17/qemu64.yml
+  - from-file: wm/video/rpmfusion/qemu64.yml
 
   - from-file: finalize/all.yml
 ...

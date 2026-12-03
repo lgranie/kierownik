@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Build raw disk image (USB installer source)"
-#USAGE arg "<target>" help="Target profile" { choices "5290" "8745" "vm" "x4cxl"}
+#USAGE arg "<target>" help="Target profile" { choices "5290" "8745" "vm" "x4cxl" "installer"}
 set -oue pipefail
 # shellcheck source=build/_oci_ref
 source "$(dirname "$0")/_oci_ref"
@@ -25,8 +25,8 @@ bcvk to-disk \
   --filesystem "${ROOTFS}" \
   "$IMGREF" "$OUT"
 
-user_id=$(id -u)
-run0 bash -c "chown -R ${user_id} /tmp/output"
+#user_id=$(id -u)
+#run0 bash -c "chown -R ${user_id} /tmp/output"
 
 gum log --time=false --level info "Done: ${OUT}"
 gum log --time=false --level info "Write to USB, boot it, then run: krw bootc:install-to-disk"

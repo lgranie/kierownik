@@ -1,0 +1,61 @@
+# yaml-language-server: $schema=https://schema.blue-build.org/recipe-v1.json
+---
+# Minimal bootc-only USB installer for Kierownik.
+# Build: mise run build:raw installer ; dd krw-installer.raw to USB ; boot.
+# Boots a tiny live system, asks 4 questions, installs krw-8745|krw-5290|krw-vm
+# via `bootc install to-filesystem`. No ostree, no Anaconda/kickstart.
+name: krw-installer
+description: Online Kierownik USB installer.
+
+base-image: quay.io/fedora/fedora-bootc
+image-version: 45
+
+platforms:
+  - linux/amd64
+
+modules:
+  - type: dnf
+    install:
+      install-weak-deps: false
+      packages:
+        - bootc
+        - btrfs-progs
+        - dosfstools
+        - util-linux
+        - systemd
+        - systemd-udev
+        - gum
+        - podman
+        - skopeo
+        - ca-certificates
+        - tzdata
+        - NetworkManager
+        - openssh-clients
+
+  - type: files
+    files:
+      - source: installer
+        destination: /
+
+  - type: systemd
+    system:
+      enabled:
+        - NetworkManager.service
+        - krw-installer.service
+        # rescue shell on tty2 (Ctrl+Alt+F2): live media, no secrets
+        - getty@tty2.service
+      masked:
+        - getty@tty1.service
+        - kmsconvt@tty1.service
+        - kmsconvt@.service
+        - kmscon.service
+        - console-getty.service
+
+  - type: script
+    snippets:
+      - chmod +x /usr/bin/krw-installer
+      # base image enables kmscon on tty1; the installer needs tty1 alone
+      - rm -f /etc/systemd/system/getty.target.wants/kmsconvt@tty1.service
+
+  - from-file: finalize/bootc.yml
+...

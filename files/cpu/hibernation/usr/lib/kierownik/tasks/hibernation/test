@@ -41,7 +41,8 @@ fi
 
 # Test 4: Check systemd hibernate service
 gum log -sl info "Test 4: Checking systemd hibernate service..."
-if systemctl list-unit-files | grep -q "systemd-hibernate.service"; then
+# no pipe into `grep -q`: pipefail + SIGPIPE reports a present unit as missing
+if [ -n "$(systemctl list-unit-files --no-pager systemd-hibernate.service 2>/dev/null)" ]; then
   gum log -sl info "✓ systemd-hibernate.service found"
 else
   gum log -sl error "❌ systemd-hibernate.service not found"

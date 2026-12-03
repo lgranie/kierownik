@@ -18,6 +18,7 @@ platforms:
 modules:
   - from-file: base/all.yml
 
+  - from-file: cpu/hibernation/common.yml
   - from-file: cpu/amd.yml
   - from-file: cpu/common/madvise.yml
   - from-file: cpu/virt/amd.yml
