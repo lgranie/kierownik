@@ -85,7 +85,9 @@ hib=no
 if gum confirm "Enable hibernation? (swap partition = RAM size)"; then
   hib=yes
 fi
-mem_mb="$(awk '/^MemTotal:/ {printf "%d", $2/1024}' /proc/meminfo)"
+# Round up to MiB + 64 MiB margin: a truncated size leaves swap < RAM, so the
+# hibernation size test fails and resume has no headroom.
+mem_mb="$(awk '/^MemTotal:/ {printf "%d", ($2+1023)/1024 + 64}' /proc/meminfo)"
 
 plan=("Image: $ref" "Disk:  $disk (ALL DATA WIPED)" "ESP:   512MiB" "Root:  btrfs (rest)")
 if [ "$hib" = yes ]; then
@@ -139,7 +141,11 @@ mount "$esp" "$MNT/boot/efi"
 trap 'umount -R "$MNT" 2>/dev/null || true' EXIT
 
 gum log -sl info "Installing $ref from $src"
-bootc install to-filesystem --source-imgref "$src" --target-imgref "$ref" "$MNT"
+if [ "$hib" = yes ]; then
+  bootc install to-filesystem --source-imgref "$src" --target-imgref "$ref" "$MNT" --karg "resume=UUID=$swap_uuid"
+else
+  bootc install to-filesystem --source-imgref "$src" --target-imgref "$ref" "$MNT"
+fi
 
 if [ "$hib" = yes ]; then
   printf 'UUID=%s none swap defaults 0 0\n' "$swap_uuid" >>"$MNT/etc/fstab"

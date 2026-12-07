@@ -6,7 +6,7 @@
 #USAGE flag "--allow-in-use-disk" help="Proceed even if the disk backs the running system"
 set -oue pipefail
 
-SWAP_GPT_GUID="0657FD6D-A4AB-43C4-84E5-0933C8BF4F4F"
+SWAP_GPT_GUID="0657FD6D-A4AB-43C4-84E5-0933C84B4F4F"
 
 # Unpartitioned sectors on a whole disk. Needs root to open the block device.
 free_sectors_of() {
@@ -63,12 +63,50 @@ if [[ "${usage_allow_in_use_disk:-false}" != "true" ]] &&
   exit 1
 fi
 
-# Idempotency: refuse to create a duplicate swap partition on this disk.
+next_steps() {
+  gum style --border thick "Next steps:" "1. Run hibernation/test task" "2. Reboot" "3. systemctl hibernate"
+}
+
+# Idempotency: reuse an existing swap partition for hibernation instead of creating a duplicate.
 existing_swap="$(lsblk -ln -o PATH,FSTYPE "${disk_resolved}" | awk '$2=="swap"{print $1}' | head -1)"
 if [[ -n "${existing_swap}" ]]; then
-  gum log -sl error "A swap partition already exists on ${disk}: ${existing_swap}."
-  gum log -sl info "Remove/reuse it manually; refusing to create a duplicate."
-  exit 1
+  existing_uuid="$(blkid -s UUID -o value "${existing_swap}" 2>/dev/null || true)"
+  active_swaps="$(swapon --show=NAME --noheadings 2>/dev/null || true)"
+  if grep -qxF "${existing_swap}" <<<"${active_swaps}"; then
+    swap_on=yes
+  else
+    swap_on=no
+  fi
+  if grep -qF "${existing_swap}" /etc/fstab 2>/dev/null; then
+    in_fstab=yes
+  elif [[ -n "${existing_uuid}" ]] && grep -qF "${existing_uuid}" /etc/fstab 2>/dev/null; then
+    in_fstab=yes
+  else
+    in_fstab=no
+  fi
+  if [[ "${swap_on}" == yes && "${in_fstab}" == yes ]]; then
+    gum log -sl info "Swap already configured on ${existing_swap} (enabled + in /etc/fstab)."
+    next_steps
+    exit 0
+  fi
+  gum log -sl info "Found existing swap ${existing_swap} ($(lsblk -ln -o SIZE "${existing_swap}")). Reusing it for hibernation."
+  gum confirm "Reuse ${existing_swap} (enable + add to /etc/fstab)?" || {
+    gum log -sl warn "No changes applied. Enable manually: sudo swapon ${existing_swap} (and add to /etc/fstab)."
+    exit 0
+  }
+  if [[ "${in_fstab}" != yes ]]; then
+    if [[ -n "${existing_uuid}" ]]; then
+      run0 bash -c "printf 'UUID=%s none swap defaults 0 0\n' '${existing_uuid}' >> /etc/fstab"
+    else
+      run0 bash -c "printf '%s none swap defaults 0 0\n' '${existing_swap}' >> /etc/fstab"
+    fi
+  fi
+  if [[ "${swap_on}" != yes ]]; then
+    run0 swapon "${existing_swap}"
+  fi
+  gum log -sl info "Swap active on ${existing_swap} (UUID=${existing_uuid})."
+  gum log -sl info "Resume auto-detected via the GPT Linux-swap partition type GUID + fstab (systemd hibernate generator)."
+  next_steps
 fi
 
 mem_gb=$((($(awk '/MemTotal/ {print $2}' /proc/meminfo) + 1048575) / 1048576))
@@ -208,4 +246,4 @@ fi
 
 gum log -sl info "Swap active on ${newpart} (UUID=${uuid})."
 gum log -sl info "Resume auto-detected via swap GUID + fstab (systemd hibernate generator)."
-gum style --border thick "Next steps:" "1. Run hibernation/test task" "2. Reboot" "3. systemctl hibernate"
+next_steps
