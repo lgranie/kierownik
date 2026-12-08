@@ -29,4 +29,4 @@ bcvk to-disk \
 #run0 bash -c "chown -R ${user_id} /tmp/output"
 
 gum log --time=false --level info "Done: ${OUT}"
-gum log --time=false --level info "Write to USB, boot it, then run: krw bootc:install-to-disk"
+gum log --time=false --level info "Write to USB, boot it. For disk installs, use krw-installer.raw."

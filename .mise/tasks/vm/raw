@@ -41,7 +41,7 @@ if [ "$installed" = true ]; then
   disk_args+=(-device "virtio-blk-pci,drive=disk0,bootindex=1")
 else
   gum log -sl info "Booting USB ${raw} with blank target ${target}"
-  gum log -sl info "On the live system run: krw bootc:install-to-disk"
+  gum log -sl info "On krw-installer, installer starts automatically"
   disk_args+=(
     -device "virtio-blk-pci,drive=disk0"
     -drive "file=${raw},format=raw,if=none,id=usbdisk"

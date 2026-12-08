@@ -68,17 +68,16 @@ mise run build:iso 5290
 Requires `bcvk` on the host (used by `build:qcow2` and `build:raw`).
 
 ```bash
-mise run build:raw 5290
-# dd /tmp/output/krw-5290.raw to USB, boot it, then on the live system:
-krw bootc:install-to-disk
+mise run build:raw installer
+# dd /tmp/output/krw-installer.raw to USB, boot it; installer starts automatically.
 ```
 
-Asks target disk + hibernation, installs via `bootc install to-filesystem` (network required), reboot lands on firstboot user setup.
+Asks disk, user info, timezone, hibernation + image; installs via `bootc install to-filesystem` (network required); reboot asks for password once.
 
 VM test (boots raw as USB + blank target disk, `--installed` boots the target after install):
 
 ```bash
-mise run vm:raw x4cxl [--installed]
+mise run vm:raw installer [--installed]
 ```
 
 ### WSL
