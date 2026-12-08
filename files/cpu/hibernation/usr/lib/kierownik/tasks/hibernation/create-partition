@@ -10,11 +10,21 @@ SWAP_GPT_GUID="0657FD6D-A4AB-43C4-84E5-0933C84B4F4F"
 
 # Unpartitioned sectors on a whole disk. Needs root to open the block device.
 free_sectors_of() {
-  local out
-  out="$(run0 sfdisk -F "$1")" || {
-    gum log -sl error "Cannot read partition table of $1."
+  local out rc=0
+  # 2>&1: sfdisk's stderr lands in out; run0 auth failure lands in rc (empty out)
+  # fsadm_exec_t binaries cannot be exec'd directly by the run0 init_t service;
+  # wrap in bash (shell_exec_t) like the rest of the codebase
+  out="$(run0 bash -c "sfdisk -F '$1'" 2>&1)" || rc=$?
+  if [[ "${rc}" -ne 0 ]]; then
+    if [[ -n "${out}" ]]; then
+      gum log -sl error "Cannot read partition table of $1."
+      gum log -sl warn "detail: ${out##*$'\n'}"
+    else
+      gum log -sl error "run0 elevation failed (rc=${rc}): polkit auth unavailable (no TTY/agent?)."
+      gum log -sl info "Re-run in a terminal where polkit can prompt, or check polkit rules."
+    fi
     return 1
-  }
+  fi
   printf '%s\n' "${out}" | awk '
     /^Unpartitioned space/ {
       for (i = 1; i <= NF; i++)
@@ -102,7 +112,7 @@ if [[ -n "${existing_swap}" ]]; then
     fi
   fi
   if [[ "${swap_on}" != yes ]]; then
-    run0 swapon "${existing_swap}"
+    run0 bash -c "swapon '${existing_swap}'"
   fi
   gum log -sl info "Swap active on ${existing_swap} (UUID=${existing_uuid})."
   gum log -sl info "Resume auto-detected via the GPT Linux-swap partition type GUID + fstab (systemd hibernate generator)."
@@ -179,7 +189,7 @@ if [[ "${free_bytes}" -lt "${need_bytes}" ]]; then
   shrink_sectors=$((shrink_mib * 1024 * 1024 / sector_bytes))
   align_sectors=$((1048576 / sector_bytes)) # align to 1 MiB
   shrink_sectors=$((shrink_sectors / align_sectors * align_sectors))
-  dump="$(run0 sfdisk -d "${disk_resolved}")"
+  dump="$(run0 bash -c "sfdisk -d '${disk_resolved}'")"
   old_size="$(printf "%s\n" "${dump}" | grep -E "^${lastpart}[[:space:]]*:" | grep -oP 'size=\s*\K[0-9]+' | head -1)"
   [[ -n "${old_size}" && "${old_size}" -gt "${shrink_sectors}" ]] || {
     gum log -sl error "Cannot parse partition size for ${lastpart}. Filesystem shrunk; fix table manually."
@@ -187,11 +197,11 @@ if [[ "${free_bytes}" -lt "${need_bytes}" ]]; then
   }
   new_size=$((old_size - shrink_sectors))
   newdump="$(printf "%s\n" "${dump}" | sed -E "s|^(${lastpart}[[:space:]]*:[[:space:]]*start=[[:space:]]*[0-9]+,[[:space:]]*size=[[:space:]]*)[0-9]+|\1${new_size}|")"
-  printf "%s\n" "${newdump}" | run0 sfdisk --force "${disk_resolved}" || {
+  printf "%s\n" "${newdump}" | run0 bash -c "sfdisk --force '${disk_resolved}'" || {
     gum log -sl error "Partition table rewrite failed. Filesystem shrunk; fix table manually."
     exit 1
   }
-  if ! run0 partx -u "${disk_resolved}" 2>/dev/null && ! run0 blockdev --rereadpt "${disk_resolved}" 2>/dev/null; then
+  if ! run0 bash -c "partx -u '${disk_resolved}'" 2>/dev/null && ! run0 bash -c "blockdev --rereadpt '${disk_resolved}'" 2>/dev/null; then
     gum log -sl error "Kernel did not re-read the partition table; aborting."
     exit 1
   fi
@@ -226,7 +236,7 @@ if ! run0 bash -c "echo ',${size},${part_type}' | sfdisk -a '${disk_resolved}' -
   gum log -sl error "Partition creation failed."
   exit 1
 fi
-if ! run0 partx -u "${disk_resolved}" 2>/dev/null && ! run0 blockdev --rereadpt "${disk_resolved}" 2>/dev/null; then
+if ! run0 bash -c "partx -u '${disk_resolved}'" 2>/dev/null && ! run0 bash -c "blockdev --rereadpt '${disk_resolved}'" 2>/dev/null; then
   gum log -sl error "Kernel did not re-read the partition table; aborting."
   exit 1
 fi
@@ -238,9 +248,14 @@ newpart="$(comm -13 <(printf "%s\n" "${before}" | sort) <(printf "%s\n" "${after
 }
 
 run0 mkswap "${newpart}"
-run0 swapon "${newpart}"
-uuid="$(blkid -s UUID -o value "${newpart}")"
-if ! grep -qF "${uuid}" /etc/fstab 2>/dev/null; then
+run0 bash -c "swapon '${newpart}'"
+uuid="$(blkid -s UUID -o value "${newpart}" 2>/dev/null || true)"
+if [[ -z "${uuid}" ]]; then
+  # user-level blkid cannot always read the superblock; a path line works for resume too
+  if ! grep -qF "${newpart}" /etc/fstab 2>/dev/null; then
+    run0 bash -c "printf '%s none swap defaults 0 0\n' '${newpart}' >> /etc/fstab"
+  fi
+elif ! grep -qF "${uuid}" /etc/fstab 2>/dev/null; then
   run0 bash -c "printf 'UUID=%s none swap defaults 0 0\n' '${uuid}' >> /etc/fstab"
 fi
 
