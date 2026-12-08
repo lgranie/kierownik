@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+#MISE description="Build raw USB installer with embedded target image (offline install)"
+#USAGE arg "<target>" help="Target profile to install" { choices "5290" "8745" "vm" "x4cxl"}
+set -oue pipefail
+# shellcheck source=build/_oci_ref
+source "$(dirname "$0")/_oci_ref"
+
+TARGET="${usage_target:-${1:?usage: raw_installer <target>}}"
+INST="ghcr.io/lgranie/krw-installer-${TARGET}:$(oci_tag)"
+
+OUT="/tmp/output/krw-installer-${TARGET}.raw"
+if podman image exists "$INST" 2>/dev/null && ! gum confirm "$INST exists; rebuild it?"; then
+  gum log -sl info "Using existing $INST"
+else
+  # Build installer image with target embedded (no root needed)
+  mise run build:oci_installer "$TARGET"
+fi
+
+mkdir -p "$(dirname "$OUT")"
+rm -f "$OUT"
+
+echo "Creating bootable raw from $INST via bcvk"
+bcvk to-disk \
+  --format raw \
+  --filesystem "${ROOTFS:-btrfs}" \
+  "$INST" "$OUT"
+
+echo ""
+gum style --border thick \
+  "Raw installer: $OUT ($(du -h "$OUT" | cut -f1))" \
+  "  embedded target: /root/embedded/target-${TARGET}.tar.gz (in image)" \
+  "  user setup:      interactive prompts on install"
+gum log --time=false --level info "Flash to USB:"
+gum log --time=false --level info "  sudo dd if=$OUT of=/dev/sdX bs=4M status=progress"
+gum log --time=false --level info "Boot USB: installer runs on tty1 (no network needed)"

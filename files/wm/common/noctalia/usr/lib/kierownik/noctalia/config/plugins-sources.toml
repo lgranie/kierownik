@@ -1,4 +1,16 @@
 [[plugins.source]]
+name     = "official"
+kind     = "git"
+location = "https://github.com/noctalia-dev/official-plugins"
+enabled  = true
+
+[[plugins.source]]
+name     = "community"
+kind     = "git"
+location = "https://github.com/noctalia-dev/community-plugins"
+enabled  = true
+
+[[plugins.source]]
 name     = "kierownik"
 kind     = "path"
 location = "/usr/lib/kierownik/noctalia/plugins"
