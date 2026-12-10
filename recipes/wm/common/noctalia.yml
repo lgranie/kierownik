@@ -5,6 +5,8 @@ modules:
       install-weak-deps: false
       packages:
         - noctalia
+        # wallhaven plugin preview needs ImageMagick for identify/crop (fit mode)
+        - imagemagick
 
   - type: script
     snippets:
