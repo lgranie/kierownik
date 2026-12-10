@@ -6,7 +6,7 @@ modules:
       packages:
         - noctalia
         # wallhaven plugin preview needs ImageMagick for identify/crop (fit mode)
-        - imagemagick
+        - ImageMagick
 
   - type: script
     snippets:
