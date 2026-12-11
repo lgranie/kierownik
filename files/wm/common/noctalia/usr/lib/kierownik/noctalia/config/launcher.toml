@@ -7,4 +7,6 @@ label = "Krw Tasks"
 prefix = "krw"
 glyph = "terminal"
 global = false
-exec = "name=\"$(printf '%s' \"{selection}\" | cut -f1)\"; [ -n \"$name\" ] && footclient --app-id=krw-task krw \"$name\""
+# Noctalia >= 5.7 shell-quotes {selection}; inside the double quotes the
+# quotes stay literal, so strip them from the extracted name.
+exec = "name=\"$(printf '%s' \"{selection}\" | cut -f1 | tr -d \"'\")\"; [ -n \"$name\" ] && footclient --app-id=krw-task krw \"$name\""
