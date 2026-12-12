@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://schema.blue-build.org/recipe-v1.json
+---
+modules:
+  - type: files
+    files:
+      - source: base/security
+        destination: /
+
+  - type: script
+    scripts:
+      - base/install-custom-selinux.sh
+...
