@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -oue pipefail
+
+dir="${XDG_VIDEOS_DIR:-$HOME/Videos}/Recordings"
+mkdir -p "${dir}"
+
+if pkill -0 -f "gpu-screen-recorder" 2>/dev/null; then
+  pkill -f "gpu-screen-recorder"
+  exit 0
+fi
+
+file="${dir}/$(date +%Y-%m-%d_%H-%M-%S).mp4"
+nohup gpu-screen-recorder -w screen -f 60 -a default_output -o "${file}" >/dev/null 2>&1 &

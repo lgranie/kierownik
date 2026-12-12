@@ -29,10 +29,10 @@ hl.bind("SUPER + B", exec(ipc .. "panel-toggle launcher '/bookmarks '"), { descr
 hl.bind("SUPER + ALT + K", exec("uwsm-app -t scope -a krw-task -- footclient --app-id=krw-task krw"), { description = "Run Task: krw menu" })
 hl.bind("SUPER + ALT + L", exec(ipc .. "session lock"), { description = "Lock the Session" })
 
--- 1b. Capture (headless variants; interactive ones live in krw menu)
+-- 1b. Capture (same commands as the krw-capture-*.desktop launchers)
 hl.bind("Print", exec("sh -c 'd=\"${XDG_PICTURES_DIR:-$HOME/Pictures}/Screenshots\"; mkdir -p \"$d\"; f=\"$d/$(date +%Y-%m-%d_%H-%M-%S).png\"; grim -g \"$(slurp)\" \"$f\" && wl-copy < \"$f\"'"), { description = "Screenshot region" })
 hl.bind("SHIFT + Print", exec("sh -c 'd=\"${XDG_PICTURES_DIR:-$HOME/Pictures}/Screenshots\"; mkdir -p \"$d\"; f=\"$d/$(date +%Y-%m-%d_%H-%M-%S).png\"; grim \"$f\" && wl-copy < \"$f\"'"), { description = "Screenshot fullscreen" })
-hl.bind("ALT + Print", exec("/usr/lib/kierownik/tasks/capture/record"), { description = "Toggle screen recording" })
+hl.bind("ALT + Print", exec("/usr/bin/krw-capture-record"), { description = "Toggle screen recording" })
 
 -- 2. Window Management
 hl.bind("SUPER + W", window.close(), { description = "Close window" })

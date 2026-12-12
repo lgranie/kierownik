@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -oue pipefail
+
+mode="${1:-region}"
+dir="${XDG_PICTURES_DIR:-$HOME/Pictures}/Screenshots"
+mkdir -p "${dir}"
+file="${dir}/$(date +%Y-%m-%d_%H-%M-%S).png"
+
+case "${mode}" in
+  region)
+    area="$(slurp)" || exit 0
+    grim -g "${area}" "${file}"
+    ;;
+  fullscreen)
+    grim "${file}"
+    ;;
+  *)
+    echo "krw-capture-screenshot: unknown mode: ${mode}" >&2
+    exit 1
+    ;;
+esac
+
+wl-copy <"${file}" 2>/dev/null || true

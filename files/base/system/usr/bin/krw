@@ -51,7 +51,7 @@ print_global_help() {
     "No args opens the task picker. Help and lists exit without pause." \
     "--usr: use tasks in ~/.config/mise/tasks instead of system tasks." \
     "--dmenu: print name<TAB>description lines for piping, e.g. krw --dmenu | noctalia dmenu -p \"Run Task\" | cut -f1 | xargs -r krw" \
-    "Common: krw theme set <name> | krw capture screenshot | krw agent prompt \"...\" | krw update | krw debug" \
+    "Common: krw theme set <name> | krw agent prompt \"...\" | krw update | krw debug" \
     "Groups: ${groups}"
 }
 

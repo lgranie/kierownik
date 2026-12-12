@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Record Screen
+Comment=Start/stop fullscreen screen recording with gpu-screen-recorder
+TryExec=krw-capture-record
+Exec=krw-capture-record
+Icon=media-record
+Terminal=false
+Type=Application
+Categories=AudioVideo;
+Keywords=record;screen;capture;gpu-screen-recorder;
+StartupNotify=false

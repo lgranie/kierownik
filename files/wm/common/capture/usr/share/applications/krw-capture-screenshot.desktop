@@ -1,0 +1,16 @@
+[Desktop Entry]
+Name=Screenshot
+Comment=Take a screenshot (region or fullscreen), copied to clipboard
+TryExec=krw-capture-screenshot
+Exec=krw-capture-screenshot region
+Icon=camera-photo
+Terminal=false
+Type=Application
+Categories=Graphics;
+Keywords=screenshot;grim;slurp;capture;
+StartupNotify=false
+Actions=fullscreen;
+
+[Desktop Action fullscreen]
+Name=Screenshot Fullscreen
+Exec=krw-capture-screenshot fullscreen
