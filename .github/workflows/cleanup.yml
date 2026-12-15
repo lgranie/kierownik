@@ -1,0 +1,53 @@
+---
+name: cleanup
+
+# GHCR retention for the built images: prune old versions so the packages do not
+# grow unbounded (Saturday rebuild + every push leaves one version behind each time).
+# Order matters: untagged leftovers (chunkah intermediates, interrupted pushes) go
+# first, then everything except the 15 newest versions (~7 weeks of builds).
+# `latest` is always the newest version, so it survives both steps.
+#
+# GITHUB_TOKEN is enough because the packages are linked to this repo. If a run
+# fails with 403, add a repo secret PACKAGE_CLEANUP_TOKEN (classic PAT with
+# read:packages + delete:packages) — it is picked up automatically when set.
+#
+# Add a package here once its image is actually pushed to GHCR
+# (krw-x4cxl / krw-vm / krw-wsl are local builds only today).
+
+on:
+  schedule:
+    - cron: "00 03 * * 0"  # Sunday 03:00 UTC, after the Saturday 07:00 build
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  prune:
+    name: Prune ${{ matrix.package }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package:
+          - krw-5290
+          - krw-8745
+    steps:
+      - name: Delete untagged versions
+        uses: actions/delete-package-versions@v5
+        with:
+          package-name: ${{ matrix.package }}
+          package-type: container
+          delete-only-untagged-versions: true
+          min-versions-to-keep: 0
+          token: ${{ secrets.PACKAGE_CLEANUP_TOKEN || github.token }}
+
+      - name: Delete all but the 15 newest versions
+        uses: actions/delete-package-versions@v5
+        with:
+          package-name: ${{ matrix.package }}
+          package-type: container
+          min-versions-to-keep: 15
+          token: ${{ secrets.PACKAGE_CLEANUP_TOKEN || github.token }}
+...
