@@ -1,6 +1,9 @@
 [Unit]
 Description=Kier Dotfiles Setup
-ConditionEnvironment=DOTSREPO
+# firstboot writes the drop-in carrying Environment=DOTSREPO; its presence
+# marks this user as configured. (ConditionEnvironment would check the
+# manager env block, which a unit Environment= drop-in never satisfies.)
+ConditionPathExists=%h/.config/systemd/user/dotfiles-init.service.d/10-custom.conf
 ConditionPathExists=!%h/.dots
 ConditionUser=!@system
 After=home.mount systemd-homed.service
