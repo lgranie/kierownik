@@ -1,6 +1,5 @@
 [Unit]
 Description=Update Flatpak applications
-After=network-online.target
 Wants=network-online.target
 
 [Service]

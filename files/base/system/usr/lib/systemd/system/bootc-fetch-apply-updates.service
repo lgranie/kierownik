@@ -2,6 +2,7 @@
 Description=Apply bootc updates
 Documentation=man:bootc(8)
 ConditionPathExists=/run/ostree-booted
+Wants=network-online.target
 
 [Service]
 Type=oneshot
