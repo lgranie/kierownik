@@ -48,3 +48,11 @@ hl.config({
 })
 
 require("additionals")
+
+-- User override: ~/.config/hypr/local.lua is loaded last, so its values
+-- win. The image never writes to it, so it survives updates.
+local local_cfg, local_err = loadfile((os.getenv("HOME") or "") .. "/.config/hypr/local.lua")
+if local_cfg then
+    local ok, err = pcall(local_cfg)
+    if not ok then print("Hyprland: ~/.config/hypr/local.lua error: " .. tostring(err)) end
+elseif local_err then print("Hyprland: ~/.config/hypr/local.lua: " .. tostring(local_err)) end

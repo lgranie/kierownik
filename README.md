@@ -18,6 +18,8 @@ Kierownik ships with:
   * flatpak / flathub / bazaar, with a strict sandbox permission baseline (editable via Flatseal)
   * foot terminal
   * some nerd fonts
+  * user overrides in `~/.config/hypr/local.lua` — image updates never touch it, so personal tweaks survive
+  * noctalia the same: any `~/.config/noctalia/*.toml` overrides the system config (GUI settings win over all)
 
 ## Inspirations
 

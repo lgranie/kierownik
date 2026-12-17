@@ -1,14 +1,8 @@
--- Kierownik Hyprland Lua Configuration (User Level)
--- https://wiki.hypr.land/Configuring/
+-- Kierownik Hyprland entry point (user level).
+-- Copied from /etc/skel once, at user creation; image updates never
+-- touch this file or the files next to it.
+--
+-- Personal overrides live in ./local.lua (same directory), loaded by
+-- the system config after all managed settings, so its values win.
 
 dofile("/usr/share/hypr/hyprland.lua")
-
--- Pick ONE preset by uncommenting its require() below.
--- Presets live in animations/<name>.lua alongside this file.
--- The built-in default (below) stays active if no preset is required.
--- ===== Preset: smooth-spring (Apple-like, springs, slidefade workspaces) =====
--- require("/usr/share/hypr/animations/smooth-spring")
--- ===== Preset: material3 (Android Material 3, crisp decel curves) =====
--- require("/usr/share/hypr/animations/material3")
--- ===== Preset: bouncy (playful overshoot on open + workspace) =====
--- require("/usr/share/hypr/animations/bouncy")
