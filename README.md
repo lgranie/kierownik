@@ -60,7 +60,7 @@ if you have run0 (privilege needed)
 bluebuild generate-iso --iso-name krw-5290.iso image ghcr.io/lgranie/krw-5290:latest
 ```
 
-or use mise taks ( use run0 )
+or use mise tasks ( use run0 )
 ```bash
 mise run build:iso 5290
 ```

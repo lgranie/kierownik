@@ -1,0 +1,23 @@
+# Dev-time git hooks mirroring `mise run check:lint` (CI gate).
+# Install: pre-commit install
+# Tools must be on PATH (mise shims: shellcheck, gitleaks; codespell via `mise x uv`).
+repos:
+  - repo: local
+    hooks:
+      # types [sh] only sees *.sh; extensionless task scripts are covered by check:lint
+      - id: shellcheck
+        name: shellcheck
+        entry: shellcheck -S warning -e SC2154 -o all
+        language: system
+        types: [sh]
+      - id: codespell
+        name: codespell
+        entry: codespell -q 3 --ignore-words .codespellignore
+        language: system
+        types: [text]
+      # scans staged files only (fast); full history scan is the check:lint gitleaks step
+      - id: gitleaks
+        name: gitleaks
+        entry: gitleaks protect -c .gitleaks.toml
+        language: system
+        pass_filenames: false

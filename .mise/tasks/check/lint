@@ -5,7 +5,7 @@ set -oue pipefail
 
 fail=0
 
-gum log -sl info "1/5 bluebuild validate"
+gum log -sl info "1/7 bluebuild validate"
 for r in recipes/krw-*.yml recipes/recipe-*.yml; do
   [ -f "$r" ] || continue
   if ! mise x -- bluebuild validate "$r"; then
@@ -14,13 +14,13 @@ for r in recipes/krw-*.yml recipes/recipe-*.yml; do
   fi
 done
 
-gum log -sl info "2/5 yamllint"
+gum log -sl info "2/7 yamllint"
 if ! mise x uv yamllint -- yamllint -d "{extends: default, rules: {line-length: {max: 160}, document-start: disable, truthy: disable}}" recipes/ .github/; then
   gum log -sl error "yamllint failed"
   fail=1
 fi
 
-gum log -sl info "3/5 shellcheck"
+gum log -sl info "3/7 shellcheck"
 # SC2154: mise USAGE injects $usage_* at runtime; SC2148: profile.d snippets sourced, no shebang by design
 if ! mise x shellcheck -- shellcheck -S warning -e SC2154 -o all \
   .mise/tasks/build/* .mise/tasks/vm/* .mise/tasks/wp/* \
@@ -31,7 +31,7 @@ if ! mise x shellcheck -- shellcheck -S warning -e SC2154 -o all \
   fail=1
 fi
 
-gum log -sl info "4/5 shfmt"
+gum log -sl info "4/7 shfmt"
 shfmt_args=(-d -i 2 -ci)
 if [ "${usage_fix:-false}" = "true" ]; then
   shfmt_args=(-w -i 2 -ci)
@@ -45,9 +45,23 @@ if ! mise x shfmt -- shfmt "${shfmt_args[@]}" \
   fail=1
 fi
 
-gum log -sl info "5/5 actionlint"
+gum log -sl info "5/7 actionlint"
 if ! mise x actionlint -- actionlint .github/workflows/*.yml; then
   gum log -sl error "actionlint failed"
+  fail=1
+fi
+
+gum log -sl info "6/7 gitleaks"
+# scans full git history; .gitleaks.toml allowlists committed public material (cosign.pub)
+if ! mise x gitleaks -- gitleaks detect -c .gitleaks.toml; then
+  gum log -sl error "gitleaks failed"
+  fail=1
+fi
+
+gum log -sl info "7/7 codespell"
+# typos only (quiet=3); legit domain words in .codespellignore (uvx avoids mise tool-registry noise)
+if ! mise x uv -- uvx codespell -q 3 --ignore-words .codespellignore .; then
+  gum log -sl error "codespell failed"
   fail=1
 fi
 

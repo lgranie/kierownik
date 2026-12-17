@@ -1,5 +1,7 @@
 [tools]
 "cargo:blue-build" = "latest"
+"github:zricethezav/gitleaks" = "latest"
+"pypi:codespell" = "latest"
 cargo-binstall = "latest"
 gum = "latest"
 rust = "latest"

@@ -64,7 +64,7 @@ if systemctl is-enabled cloud-init-main.service > /dev/null ; then
 
   cloud_status=$?
 
-  # We only exit unsuccesfully on a cloud-init exit status of 1. This means an unrecoverable error,
+  # We only exit unsuccessfully on a cloud-init exit status of 1. This means an unrecoverable error,
   # and the system might not be usable. Any other exit status (0 for success, or 2 for warning) can
   # be ignored and happens commonly, for example when there is a default configuration but the fallback
   # data source was used.

@@ -1,0 +1,8 @@
+# Gitleaks config for kierownik.
+# Default ruleset applies; allowlists for material that is public by design.
+
+[allowlist]
+description = "cosign public key is committed on purpose (verify images); the private key must never be committed"
+paths = [
+    '''^cosign\.pub$''',
+]
