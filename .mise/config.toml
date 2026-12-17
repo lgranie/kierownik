@@ -2,6 +2,7 @@
 "cargo:blue-build" = "latest"
 "github:zricethezav/gitleaks" = "latest"
 "pypi:codespell" = "latest"
+shellcheck = "latest"
 cargo-binstall = "latest"
 gum = "latest"
 rust = "latest"

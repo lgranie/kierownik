@@ -23,6 +23,7 @@ jobs:
       contents: read
       packages: write
       id-token: write
+      attestations: write  # actions/attest persists SLSA3-lite records via the GitHub API
     strategy:
       fail-fast: false  # stop GH from cancelling all matrix builds if one fails
       matrix:
@@ -33,15 +34,64 @@ jobs:
     steps:
       # the build is fully handled by the reusable github action
       - name: Build Custom Image
+        id: build
         uses: blue-build/github-action@v1.14
         with:
           recipe: ${{ matrix.recipe }}
           cosign_private_key: ${{ secrets.SIGNING_SECRET }}
           registry_token: ${{ github.token }}
           pr_event_number: ${{ github.event.number }}
+          digestfile: image-digests.json
 
           # enabled by default, disable if your image is small and you want faster builds
           maximize_build_space: ${{ !contains(matrix.recipe, 'wsl') }}
 
           chunkah: ${{ !contains(matrix.recipe, 'wsl') }}
+
+      # SLSA3-lite: SBOM + provenance attestation (keyless GitHub Sigstore, pushed to the
+      # registry so it is verifiable offline). digestfile carries exactly one entry on the
+      # amd64 GHA runners; the guard fails loud if that assumption ever changes.
+      - name: Read image digest
+        id: digest
+        run: |
+          set -euo pipefail
+          count="$(jq -r 'length' image-digests.json)"
+          if [ "$count" -ne 1 ]; then
+            echo "expected 1 image in image-digests.json, got $count: $(cat image-digests.json)" >&2
+            exit 1
+          fi
+          ref="$(jq -r 'keys[0]' image-digests.json)"
+          digest="$(jq -r 'to_entries[0].value' image-digests.json)"
+          # registry-pushed attestations key on the image repo (no tag)
+          {
+            echo "ref=${ref%%:*}"
+            echo "fullref=${ref}"
+            echo "digest=${digest}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Generate SBOM
+        run: |
+          set -euo pipefail
+          echo "SBOM for ${{ steps.digest.outputs.fullref }}"
+          # no setup-syft action exists; pin the release binary
+          curl -fsSL "https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_linux_amd64.tar.gz" \
+            | tar -xz -C /usr/local/bin syft
+          syft "${{ steps.digest.outputs.fullref }}" -o cyclonedx-json=sbom-full.json
+          # actions/attest caps the SBOM at 16MB; fedora-bootc images emit ~31MB with
+          # ~63k file-level components. Keep package components + dependency graph,
+          # drop file entries and per-component properties/evidence/tool metadata.
+          # shortcut: package-level SBOM only (no file entries); revisit if a full
+          # SBOM becomes required (split-attest or registry-stored sidecar SBOM).
+          jq '.components |= map(select(.type != "file") | del(.properties, .evidence)) | .metadata |= del(.tools, .properties)' \
+            sbom-full.json > sbom.json
+          rm -f sbom-full.json
+          jq . sbom.json >/dev/null  # fails on empty/invalid SBOM
+
+      - name: Attest SBOM + provenance
+        uses: actions/attest@v4
+        with:
+          subject-digest: ${{ steps.digest.outputs.digest }}
+          subject-name: ${{ steps.digest.outputs.ref }}
+          sbom-path: sbom.json
+          push-to-registry: true
 ...
