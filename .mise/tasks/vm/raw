@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 #MISE description="Run raw USB installer in VM (blank target disk)"
-#USAGE arg "<target>" help="Target environment" { choices "5290" "8745" "vm" "x4cxl" "installer"}
+#USAGE arg "<target>" help="Target environment" { choices "5290" "8745" "vm" "x4cxl"}
 #USAGE flag "--installed" help="Boot installed target disk instead of USB"
 #USAGE flag "--debug" help="Add QEMU monitor socket and VNC for scripted control"
 set -oue pipefail
 
-raw="/tmp/output/krw-${usage_target}.raw"
+raw=".build/krw-${usage_target}.raw"
 target="${raw%.raw}-target.qcow2"
 vars="${raw%.raw}-raw-OVMF_VARS.fd"
 code="/usr/share/edk2/ovmf/OVMF_CODE.fd"
@@ -50,7 +50,7 @@ else
 fi
 
 debug_args=()
-display_args=(-device virtio-vga-gl -display gtk,gl=on)
+display_args=(-device virtio-vga-gl -display 'gtk,gl=on')
 if [ "${usage_debug:-false}" = "true" ]; then
   # GL scanout has no readable surface for screendump, so debug is headless
   mon="${XDG_RUNTIME_DIR:-/tmp}/krw-vm-mon.sock"

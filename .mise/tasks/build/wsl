@@ -4,11 +4,11 @@ set -oue pipefail
 
 : "${BB_REGISTRY:?BB_REGISTRY missing}"
 
-mkdir -p /tmp/output/wsl
+mkdir -p .build/wsl
 
 IMAGE="${BB_REGISTRY}/krw-wsl:latest"
-TARBALL=/tmp/output/wsl/krw-wsl.tar
-WSL_IMAGE=/tmp/output/wsl/krw.wsl
+TARBALL=.build/wsl/krw-wsl.tar
+WSL_IMAGE=.build/wsl/krw.wsl
 
 # Build OCI image first (tags IMAGE locally)
 bluebuild build recipes/krw-wsl.yml
@@ -30,4 +30,4 @@ trap - EXIT
 
 # Compress to .wsl format
 zstd "${TARBALL}" -o "${WSL_IMAGE}" --force
-gum log --time=false --level info "WSL image created at /tmp/output/wsl/krw.wsl"
+gum log --time=false --level info "WSL image created at .build/wsl/krw.wsl"

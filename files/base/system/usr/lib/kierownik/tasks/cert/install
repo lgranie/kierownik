@@ -12,9 +12,15 @@ server="${usage_url#*://}"
 server="${server%%/*}"
 server_name="${server%%:*}"
 
-[[ -n "${server_name}" ]] || { gum log -sl error "Could not parse host from URL."; exit 1; }
+[[ -n "${server_name}" ]] || {
+  gum log -sl error "Could not parse host from URL."
+  exit 1
+}
 case "${server_name}" in
-  *"/"* | *".."*) gum log -sl error "Unsafe host name: ${server_name}"; exit 1 ;;
+  *"/"* | *".."*)
+    gum log -sl error "Unsafe host name: ${server_name}"
+    exit 1
+    ;;
 esac
 
 cert="/tmp/${server_name}.crt"

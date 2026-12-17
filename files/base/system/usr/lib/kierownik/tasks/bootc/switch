@@ -7,5 +7,8 @@ set -euo pipefail
 image=$(run0 bootc status --format json | jq -r '.spec.image.image')
 image_base="${image%%:*}"
 
-[[ -n "${image_base}" ]] || { gum log -sl error "Could not read current image."; exit 1; }
+[[ -n "${image_base}" ]] || {
+  gum log -sl error "Could not read current image."
+  exit 1
+}
 run0 bootc switch "${image_base}:${usage_branch:-latest}" --apply

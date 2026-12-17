@@ -2,43 +2,44 @@
 
 set -euo pipefail
 
-if getent passwd 1000 >/dev/null; then
-  touch /var/lib/kier-firstboot.done
+# Pre-seeded answers from installer. Store path for later.
+KIER_ANSWERS="${KIER_ANSWERS:-/etc/kierownik/firstboot-answers}"
+if [ -r "$KIER_ANSWERS" ]; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      KIER_AUTO=*) KIER_AUTO="${line#*=}" ;;
+      FULLNAME=*) FULLNAME="${line#*=}" ;;
+      USERNAME=*) USERNAME="${line#*=}" ;;
+      EMAIL=*) EMAIL="${line#*=}" ;;
+      TIMEZONE=*) TIMEZONE="${line#*=}" ;;
+      HOSTNAME=*) HOSTNAME="${line#*=}" ;;
+    esac
+  done <"$KIER_ANSWERS"
+fi
+
+KIER_AUTO="${KIER_AUTO:-0}"
+
+# If user already exists and no pre-seeded answers (interactive mode), skip.
+if [ "$KIER_AUTO" != "1" ] && getent passwd 1000 >/dev/null; then
+  touch /var/lib/firstboot.done
   exit 0
 fi
 
-if homectl list --json=short | jq -e '. | length > 0' >/dev/null; then
-  touch /var/lib/kier-firstboot.done
+if [ "$KIER_AUTO" != "1" ] && homectl list --json=short | jq -e '. | length > 0' >/dev/null; then
+  touch /var/lib/firstboot.done
   exit 0
 fi
 
 trap '/usr/bin/firstboot;' EXIT
 trap '/usr/bin/firstboot;' SIGINT
 
-FULLNAME="Laurent Granie"
-USERNAME="lgranie"
-EMAIL="laurent.granie@codeberg.org"
-PASSWORD="changeme"
+FULLNAME="${FULLNAME:-Laurent Granie}"
+USERNAME="${USERNAME:-lgranie}"
+EMAIL="${EMAIL:-laurent.granie@codeberg.org}"
+PASSWORD=""
 DOTSREPO="https://codeberg.org/lgranie/mise-dots.git"
-TIMEZONE="Europe/Paris"
-HOSTNAME="kier-vm"
-
-# Pre-seeded answers from kierownik installer (non-secret only, key=value lines).
-# KIER_AUTO=1: skip menus/user-info prompts, ask password once, auto-setup.
-KIER_AUTO=0
-KIER_ANSWERS="${KIER_ANSWERS:-/etc/kierownik/firstboot-answers}"
-if [ -r "$KIER_ANSWERS" ]; then
-  while IFS= read -r line || [ -n "$line" ]; do
-    case "$line" in
-    KIER_AUTO=*) KIER_AUTO="${line#*=}" ;;
-    FULLNAME=*) FULLNAME="${line#*=}" ;;
-    USERNAME=*) USERNAME="${line#*=}" ;;
-    EMAIL=*) EMAIL="${line#*=}" ;;
-    TIMEZONE=*) TIMEZONE="${line#*=}" ;;
-    HOSTNAME=*) HOSTNAME="${line#*=}" ;;
-    esac
-  done < "$KIER_ANSWERS"
-fi
+TIMEZONE="${TIMEZONE:-Europe/Paris}"
+HOSTNAME="${HOSTNAME:-kier-vm}"
 
 main_menu() {
   local choice=""
@@ -58,21 +59,21 @@ main_menu() {
     clear
 
     case "$choice" in
-    "Setup")
-      setup_form
-      ;;
-    "Confirm")
-      if [[ -z "$FULLNAME" || -z "$USERNAME" || -z "$EMAIL" || -z "$PASSWORD" || -z "$TIMEZONE" ]]; then
-        gum style --border thick \
-          "Some fields are missing, please fill them in."
-        continue
-      fi
-      setup
-      ;;
-    *)
-      clear
-      gum style --border thick "Invalid choice." 2>/dev/null
-      ;;
+      "Setup")
+        setup_form
+        ;;
+      "Confirm")
+        if [[ -z "$FULLNAME" || -z "$USERNAME" || -z "$EMAIL" || -z "$PASSWORD" || -z "$TIMEZONE" ]]; then
+          gum style --border thick \
+            "Some fields are missing, please fill them in."
+          continue
+        fi
+        setup
+        ;;
+      *)
+        clear
+        gum style --border thick "Invalid choice." 2>/dev/null
+        ;;
     esac
   done
 }
@@ -198,7 +199,7 @@ setup() {
   timedatectl set-local-rtc 0
   timedatectl set-timezone "$TIMEZONE"
 
-  hostnamectl hostname "$HOSTNAME" --transient
+  hostnamectl hostname "$HOSTNAME" 2>/dev/null || hostnamectl hostname "$HOSTNAME" --transient
 
   # Composefs ignores / options in fstab and trips systemd-remount-fs.
   # Compression comes via rootflags kargs instead, so comment the / line.
@@ -207,9 +208,43 @@ setup() {
     sed -i -E 's|^([^#].+[[:space:]]/[[:space:]]+btrfs)|#\1|' /etc/fstab
   fi
 
-  # Prepare skel
+  # User already exists (re-run after crash): keep it, just add subuid/subgid.
+  # No .config check: a crashed create leaves the user without it, and
+  # homectl create would then fail with "user already exists".
+  if getent passwd "$USERNAME" >/dev/null 2>&1; then
+    # Crash after homectl create but before skel copy: finish the copy now,
+    # otherwise dotfiles-init config is missing yet setup marks itself done.
+    if [ ! -f "/var/home/$USERNAME.homedir/.config/systemd/user/dotfiles-init.service.d/10-custom.conf" ]; then
+      mkdir -p /tmp/skel/$USERNAME/.config/systemd/user/dotfiles-init.service.d
+      cat <<EOF >/tmp/skel/$USERNAME/.config/systemd/user/dotfiles-init.service.d/10-custom.conf
+[Service]
+Environment=DOTSREPO="$DOTSREPO"
+EOF
+      chmod -R u+rwX,go+rX,go-w /tmp/skel/$USERNAME/.config
+      shopt -s dotglob
+      runuser -u $USERNAME -- cp -R /tmp/skel/$USERNAME/* /var/home/$USERNAME.homedir/
+      shopt -u dotglob
+      chown -R "$USERNAME:" "/var/home/$USERNAME.homedir"
+      rm -rf /tmp/skel/$USERNAME
+    fi
+    # Add subuid/subgid if not already present. No getent database for
+    # these; grep /etc/subuid|subgid directly (getent subuid always fails).
+    SUBRANGE="524288-$((524288 + 65536))"
+    grep -q "^${USERNAME}:" /etc/subuid 2>/dev/null || usermod --add-subuids "$SUBRANGE" "$USERNAME"
+    grep -q "^${USERNAME}:" /etc/subgid 2>/dev/null || usermod --add-subgids "$SUBRANGE" "$USERNAME"
+    # Remove pre-seeded answers (no secrets kept on disk)
+    if [ -f "$KIER_ANSWERS" ]; then
+      shred -u "$KIER_ANSWERS" 2>/dev/null || rm -f "$KIER_ANSWERS"
+    fi
+    trap '' EXIT
+    trap '' SIGINT
+    touch /var/lib/firstboot.done
+    exit 0
+  fi
+
+  # Prepare skel and create homectl user
   mkdir -p /tmp/skel/$USERNAME/.config/systemd/user/dotfiles-init.service.d
-  cat << EOF > /tmp/skel/$USERNAME/.config/systemd/user/dotfiles-init.service.d/10-custom.conf
+  cat <<EOF >/tmp/skel/$USERNAME/.config/systemd/user/dotfiles-init.service.d/10-custom.conf
 [Service]
 Environment=DOTSREPO="$DOTSREPO"
 EOF
@@ -227,16 +262,17 @@ EOF
   shopt -s dotglob
   runuser -u $USERNAME -- cp -R /tmp/skel/$USERNAME/* /var/home/$USERNAME.homedir/
   shopt -u dotglob
+  chown -R "$USERNAME:" "/var/home/$USERNAME.homedir"
 
   rm -rf /tmp/skel/$USERNAME
 
   # Add subuid and subgid
-  SUBRANGE="524288-$(( 524288 + 65536 ))"
+  SUBRANGE="524288-$((524288 + 65536))"
   usermod --add-subuids $SUBRANGE --add-subgids $SUBRANGE $USERNAME
 
   # Register FIDO2 key (optional)
   if [ "$KIER_AUTO" != 1 ] && command -v pamu2fcfg >/dev/null 2>&1 && gum confirm "Register FIDO2 security key now? (touch key when prompted)"; then
-    pamu2fcfg -u $USERNAME >> /etc/u2f_mappings
+    pamu2fcfg -u $USERNAME >>/etc/u2f_mappings
   fi
 
   unset NEWPASSWORD

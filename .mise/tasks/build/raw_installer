@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-#MISE description="Build raw USB installer with embedded target image (offline install)"
+#MISE description="Build raw USB installer (target + overlay, offline install)"
 #USAGE arg "<target>" help="Target profile to install" { choices "5290" "8745" "vm" "x4cxl"}
+#USAGE flag "--log" help="Capture VM console + journal to files during bcvk to-disk"
 set -oue pipefail
 # shellcheck source=build/_oci_ref
 source "$(dirname "$0")/_oci_ref"
@@ -8,11 +9,27 @@ source "$(dirname "$0")/_oci_ref"
 TARGET="${usage_target:-${1:?usage: raw_installer <target>}}"
 INST="ghcr.io/lgranie/krw-installer-${TARGET}:$(oci_tag)"
 
-OUT="/tmp/output/krw-installer-${TARGET}.raw"
-if podman image exists "$INST" 2>/dev/null && ! gum confirm "$INST exists; rebuild it?"; then
-  gum log -sl info "Using existing $INST"
+# bcvk runs the install VM detached; --log captures what would otherwise be invisible.
+# raw = target deployment (~9G) + /var + btrfs overhead. bcvk trims root to the
+# content size (~8.4G used after trim); 14G disk leaves ~5G headroom and the
+# 14GiB raw still fits a cheap 16GB stick. Go smaller and /var gets tight.
+bcvk_args=(--format raw --filesystem "${ROOTFS:-btrfs}" --disk-size 14G)
+if [ "${usage_log:-false}" = "true" ]; then
+  LOGDIR=".build/krw-installer-${TARGET}-logs"
+  mkdir -p "$LOGDIR"
+  bcvk_args+=(--log-dir "console,journal=${LOGDIR}/")
+fi
+
+OUT=".build/krw-installer-${TARGET}.raw"
+if podman image exists "$INST" 2>/dev/null; then
+  if gum confirm "$INST exists; rebuild it?"; then
+    # Build installer image (target + overlay, no root needed)
+    mise run build:oci_installer "$TARGET" --rebuild
+  else
+    gum log -sl info "Using existing $INST"
+  fi
 else
-  # Build installer image with target embedded (no root needed)
+  # Build installer image (target + overlay, no root needed)
   mise run build:oci_installer "$TARGET"
 fi
 
@@ -21,14 +38,17 @@ rm -f "$OUT"
 
 echo "Creating bootable raw from $INST via bcvk"
 bcvk to-disk \
-  --format raw \
-  --filesystem "${ROOTFS:-btrfs}" \
+  "${bcvk_args[@]}" \
   "$INST" "$OUT"
+
+if [ "${usage_log:-false}" = "true" ]; then
+  gum log -sl info "VM logs: ${LOGDIR}/console.txt ${LOGDIR}/journal.json"
+fi
 
 echo ""
 gum style --border thick \
   "Raw installer: $OUT ($(du -h "$OUT" | cut -f1))" \
-  "  embedded target: /root/embedded/target-${TARGET}.tar.gz (in image)" \
+  "  installer image: $INST (target + overlay, no embedded payload)" \
   "  user setup:      interactive prompts on install"
 gum log --time=false --level info "Flash to USB:"
 gum log --time=false --level info "  sudo dd if=$OUT of=/dev/sdX bs=4M status=progress"

@@ -46,14 +46,14 @@ If building on Fedora Atomic, you can generate an offline ISO with the instructi
 
 #### From a recipe
 
-if you got sudo command
+if you have run0 (privilege needed)
 ```bash
 bluebuild generate-iso --iso-name krw-5290.iso recipe recipes/krw-5290.yml
 ```
 
 #### From an image
 
-if you have sudo command
+if you have run0 (privilege needed)
 ```bash
 bluebuild generate-iso --iso-name krw-5290.iso image ghcr.io/lgranie/krw-5290:latest
 ```
@@ -68,16 +68,16 @@ mise run build:iso 5290
 Requires `bcvk` on the host (used by `build:qcow2` and `build:raw`).
 
 ```bash
-mise run build:raw installer
-# dd /tmp/output/krw-installer.raw to USB, boot it; installer starts automatically.
+mise run build:raw_installer 5290
+# flash .build/krw-installer-5290.raw to USB, boot it; installer starts automatically.
 ```
 
-Asks disk, user info, timezone, hibernation + image; installs via `bootc install to-filesystem` (network required); reboot asks for password once.
+Asks disk, user info, timezone, hibernation; installs the booted deployment via `bootc install to-filesystem` (fully offline); live-only overlay (sshd, tty2 autologin, installer service) is stripped from the installed system; first boot asks for password once.
 
 VM test (boots raw as USB + blank target disk, `--installed` boots the target after install):
 
 ```bash
-mise run vm:raw installer [--installed]
+mise run vm:raw_installer 5290 [--installed]
 ```
 
 ### WSL
@@ -98,9 +98,3 @@ These images are signed with [Sigstore](https://www.sigstore.dev/)'s [cosign](ht
 ```bash
 cosign verify --key cosign.pub ghcr.io/lgranie/krw-5290
 ```
-
-## TODO List
-
-| Task | Status |
-| ---- | ------ |
-| Add NAT on 8745 | Done |

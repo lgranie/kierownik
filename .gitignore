@@ -6,3 +6,4 @@
 cosign.key
 *.iso
 *.iso-CHECKSUM
+.build/

@@ -5,7 +5,7 @@ set -oue pipefail
 # shellcheck source=build/_oci_ref
 source "$(dirname "$0")/_oci_ref"
 
-mkdir -p /tmp/output
+mkdir -p .build
 
 IMGREF="$(oci_ref "${usage_target}")"
 
@@ -14,7 +14,7 @@ IMGREF="$(oci_ref "${usage_target}")"
 # present in local (current-user) storage, not just root storage.
 oci_ensure_local "$IMGREF" "${usage_target}"
 
-OUT="/tmp/output/krw-${usage_target}.qcow2"
+OUT=".build/krw-${usage_target}.qcow2"
 rm -f "$OUT"
 
 # bcvk to-disk boots an ephemeral VM from the source image, attaches the target
@@ -26,6 +26,6 @@ bcvk to-disk \
   "$IMGREF" "$OUT"
 
 user_id=$(id -u)
-run0 bash -c "chown -R ${user_id} /tmp/output"
+run0 bash -c "chown -R ${user_id} \"$(pwd)/.build\""
 
 echo "Done: ${OUT}"

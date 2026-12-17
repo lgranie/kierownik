@@ -3,18 +3,25 @@
 #MISE description="Minimal Kierownik installer (bootc, no ostree)"
 
 # Live USB installer. Boots a minimal krw-installer image, asks:
-#   1. user info        (prefilled defaults; no password here)
+#   1. user info        (prefilled defaults)
 #   2. timezone         (default Europe/Paris)
 #   3. hibernation      (yes/no; swap partition = RAM + resume karg)
-#   4. target image     (krw-8745 | krw-5290 | krw-vm)
+#   4. target image: the booted deployment itself (offline, no pull, no load)
 # then wipes a target disk and installs via `bootc install to-filesystem`.
 # User account itself is created at target first boot by kierownik `firstboot`
 # (pre-seeded answers + KIER_AUTO=1; password asked once, securely, on target).
 #
-# Env overrides: INSTALL_REF, INSTALL_REGISTRY, INSTALL_TAG,
-#   KIER_FULLNAME, KIER_USERNAME, KIER_EMAIL, KIER_TIMEZONE, KIER_HOSTNAME.
+# Env overrides: KIER_FULLNAME, KIER_USERNAME, KIER_EMAIL,
+#   KIER_TIMEZONE, KIER_HOSTNAME.
 
 set -euo pipefail
+
+# Suppress kernel dmesg and systemd journal messages on installer tty
+printk_orig="$(cat /proc/sys/kernel/printk 2>/dev/null || true)"
+restore_printk() { printf '%s\n' "${printk_orig:-7}" >/proc/sys/kernel/printk 2>/dev/null || true; }
+trap 'restore_printk' EXIT
+echo 0 >/proc/sys/kernel/printk 2>/dev/null || true
+dmesg -n 0 2>/dev/null || true
 
 clear 2>/dev/null || true
 
@@ -26,21 +33,56 @@ USERNAME="${KIER_USERNAME:-lgranie}"
 EMAIL="${KIER_EMAIL:-laurent.granie@codeberg.org}"
 TIMEZONE="${KIER_TIMEZONE:-Europe/Paris}"
 HOSTNAME="${KIER_HOSTNAME:-kierownik}"
-INSTALL_REGISTRY="${INSTALL_REGISTRY:-ghcr.io/lgranie}"
-INSTALL_TAG="${INSTALL_TAG:-latest}"
-INSTALL_REF="${INSTALL_REF:-}"
 
 if [ "$(id -u)" -ne 0 ]; then
   echo "must run as root" >&2
   exit 1
 fi
 
-for bin in bootc sfdisk mkfs.vfat mkfs.btrfs mkswap lsblk gum findmnt udevadm blkid podman systemd-firstboot; do
+for bin in bootc podman sfdisk mkfs.vfat mkfs.btrfs mkswap lsblk gum findmnt udevadm blkid systemd-firstboot; do
   command -v "$bin" >/dev/null || {
     echo "missing: $bin" >&2
     exit 1
   }
 done
+
+# ---------- installer medium guard ----------
+# This medium is a USB/CD installer (krw-installer-<target>). The same image
+# also ends up installed to disk (the overlay ships with it); there the root
+# device is not on the USB bus -> stay inert. Run before any prompt.
+# Fail closed: only a USB/removable root device proceeds. On composefs
+# systems / is an overlay (source "composefs", no block device), so resolve
+# the disk from /sysroot or /ostree. TRAN is the primary signal: ID_BUS is
+# absent on NVMe/virtio devices.
+guard_src=""
+for cand in /sysroot /ostree /; do
+  cand_src="$(findmnt -n -o SOURCE "$cand" 2>/dev/null || true)"
+  cand_src="${cand_src%%\[*}" # strip ostree [/...] suffix
+  case "$cand_src" in
+    /dev/*)
+      guard_src="$cand_src"
+      break
+      ;;
+  esac
+done
+whole_disk="$(lsblk -dno PKNAME "$guard_src" 2>/dev/null | head -n1 | tr -d ' ' || true)"
+if [ -z "$whole_disk" ] && [ "$(lsblk -dno TYPE "$guard_src" 2>/dev/null | head -n1 | tr -d ' ' || true)" = "disk" ]; then
+  whole_disk="$(basename "$guard_src")"
+fi
+tran=""
+removable=""
+bus=""
+if [ -n "$whole_disk" ]; then
+  # -d: device only. Without it lsblk recurses into partitions and TRAN/RM
+  # repeat once per partition, breaking the equality checks below.
+  tran="$(lsblk -dno TRAN "/dev/$whole_disk" 2>/dev/null | head -n1 | tr -d ' ' || true)"
+  removable="$(lsblk -dno RM "/dev/$whole_disk" 2>/dev/null | head -n1 | tr -d ' ' || true)"
+  bus="$(udevadm info -q property -n "/dev/$whole_disk" 2>/dev/null | sed -n 's/^ID_BUS=//p' | head -n1)"
+fi
+if [ "$tran" != "usb" ] && [ "$bus" != "usb" ] && [ "$removable" != "1" ]; then
+  echo "Installed Kierownik system detected (root on ${guard_src:-unknown}, transport ${tran:-unknown}); installer inactive."
+  exit 0
+fi
 
 # ---------- target disk ----------
 boot_src="$(findmnt -no SOURCE /)"
@@ -117,17 +159,14 @@ fi
 mem_mb="$(awk '/^MemTotal:/ {printf "%d", ($2+1023)/1024 + 64}' /proc/meminfo)"
 
 # ---------- image ----------
-if [ -z "$INSTALL_REF" ]; then
-  img="$(gum choose --header "Install which image?" krw-8745 krw-5290 krw-vm)"
-  [ -n "${img:-}" ] || exit 0
-  INSTALL_REF="$INSTALL_REGISTRY/$img:$INSTALL_TAG"
-fi
-ref="${INSTALL_REF#docker://}"
-
-src="docker://$ref"
-if podman image exists "$ref" 2>/dev/null; then
-  src="containers-storage:$ref" # image already local, no pull
-fi
+# No embedded payload, no menu: the booted deployment IS the target.
+# Copied to podman storage at install time (see install section below).
+ref="$(bootc status --format=yaml 2>/dev/null | sed -n 's/^ *image: //p' | head -n1)"
+ref="${ref#docker://}"
+# Booted medium is krw-installer-<target>; installed system must track the
+# plain target image (krw-<target>), not the live overlay image.
+ref="${ref/krw-installer-/krw-}"
+[ -n "$ref" ] || ref="current deployment"
 
 # ---------- confirm ----------
 plan=(
@@ -184,37 +223,63 @@ if [ "$hib" = yes ]; then
 fi
 
 mkdir -p "$MNT"
-mount "$root" "$MNT"
+mount "$root" "$MNT" || {
+  echo "mount failed: $root" >&2
+  exit 1
+}
 mkdir -p "$MNT/boot/efi"
-mount "$esp" "$MNT/boot/efi"
-trap 'umount -R "$MNT" 2>/dev/null || true' EXIT
+mount "$esp" "$MNT/boot/efi" || {
+  echo "mount failed: $esp" >&2
+  exit 1
+}
+trap 'umount -R "$MNT" 2>/dev/null || true; umount /var/tmp 2>/dev/null || true; restore_printk' EXIT
 
 # ---------- install (bootc only, no ostree) ----------
-# bootc <= 1.17.1 reads the booted commit with `ostree rev-parse --single`,
-# which fails on live media holding more than one commit object
-# (bootc-dev/bootc#1343). Keep a single commit; live media has no rollback.
-if [ -d /ostree/repo ] && ! ostree --repo=/ostree/repo rev-parse --single >/dev/null 2>&1; then
-  repo=/ostree/repo
-  commits="$(find "$repo/objects" -name '*.commit' | sed 's|.*/objects/||;s|/||;s|\.commit$||')"
-  # keep the deployment ref; drop container blob refs so their commits are removable
-  keep="$(ostree --repo="$repo" rev-parse "$(ostree --repo="$repo" refs --list | grep -v '^ostree/container/' | head -n1)" 2>/dev/null || true)"
-  [ -n "$keep" ] || keep="$(printf '%s\n' "$commits" | head -n1)"
-  ostree --repo="$repo" refs --list | grep '^ostree/container/' |
-    xargs -r -n1 ostree --repo="$repo" refs --delete >/dev/null 2>&1 || true
-  for c in $commits; do
-    [ "$c" = "$keep" ] || ostree --repo="$repo" prune --delete-commit="$c" >/dev/null 2>&1 || true
-  done
-  ostree --repo="$repo" rev-parse --single >/dev/null
-fi
-
-echo "Installing $ref from $src"
+# `bootc install` bare on a booted system fails: it only installs from a
+# container image in podman storage (or --source-imgref to a registry).
+# Offline path (same pattern bcvk uses): copy the booted image from bootc
+# storage into containers-storage as localhost/bootc, then run the install
+# inside a privileged podman container from that image. Needs the
+# ostree/container/blob refs intact — never prune the live repo.
+echo "Installing $ref"
 kargs=()
 if [ "$hib" = yes ]; then kargs+=(--karg "resume=UUID=$swap_uuid"); fi
-bootc install to-filesystem \
-  --source-imgref "$src" \
-  --target-imgref "$ref" \
+# Give the installed system an upgrade source when the medium carries one; the
+# bare "current deployment" fallback is not a valid imgref.
+extra=()
+if [ "$ref" != "current deployment" ]; then extra+=(--target-imgref "$ref" --skip-fetch-check); fi
+# Point containers-storage at the (empty, about-to-be-wiped) target disk:
+# exporting the image takes ~deployment-size space, which the live USB
+# does not have next to the deployment itself. The export also stages
+# temp blobs under /var/tmp, so bind the target var/tmp over it. Cleaned
+# up after install.
+mkdir -p "$MNT/var/tmp/containers-storage"
+rm -rf /var/lib/containers/storage
+ln -s "$MNT/var/tmp/containers-storage" /var/lib/containers/storage
+mount --bind "$MNT/var/tmp" /var/tmp
+bootc image copy-to-storage
+# bootc verify-empty-rootfs only allows mount points in the target tree;
+# self-bind the storage dir so it counts as one and is not descended into.
+# --skip-finalize: bootc would remount the target ro and fails while our
+# binds are live; the trap unmounts everything at the end anyway.
+mount --bind "$MNT/var/tmp/containers-storage" "$MNT/var/tmp/containers-storage"
+podman run --rm -i --privileged --pid=host --net=none \
+  -v /sys:/sys:ro \
+  -v /var/lib/containers:/var/lib/containers \
+  -v /var/tmp:/var/tmp \
+  -v /dev:/dev \
+  -v "$MNT:$MNT" \
+  --security-opt label=type:unconfined_t \
+  localhost/bootc \
+  bootc install to-filesystem \
+  --skip-finalize \
+  "${extra[@]}" \
   "${kargs[@]}" \
   "$MNT"
+umount "$MNT/var/tmp/containers-storage" 2>/dev/null || true
+umount /var/tmp 2>/dev/null || true
+rm -rf "$MNT/var/tmp/containers-storage" /var/lib/containers/storage
+mkdir -p /var/lib/containers/storage
 
 # ---------- target config ----------
 # The installed root holds only /boot and /ostree; /etc lives in the deployment.
@@ -245,15 +310,33 @@ umask 077
   printf 'EMAIL=%s\n' "$EMAIL"
   printf 'TIMEZONE=%s\n' "$TIMEZONE"
   printf 'HOSTNAME=%s\n' "$HOSTNAME"
-} >"$ans"
-chmod 600 "$ans"
+} >"$ans" # created 0600 under umask 077
+
+# Strip live-installer overlay from installed deployment. The booted image
+# enables sshd (bcvk install), the installer service, and root-autologin
+# tty2 (live rescue) — none belong on an installed system. Masks in the
+# target /etc override the enables shipped in the image /usr/lib units.
+# Conversely firstboot/greetd are masked in the live image only (both want
+# tty1); remove those masks so the installed system firstboots normally.
+mkdir -p "$dep_etc/systemd/system"
+rm -f "$dep_etc/systemd/system/getty@tty2.service.d/autologin.conf"
+rmdir --ignore-fail-on-non-empty "$dep_etc/systemd/system/getty@tty2.service.d" 2>/dev/null || true
+for u in krw-installer.service sshd.service; do
+  ln -sf /dev/null "$dep_etc/systemd/system/$u"
+  rm -f "$dep_etc/systemd/system/multi-user.target.wants/$u"
+done
+for u in firstboot.service greetd.service; do
+  rm -f "$dep_etc/systemd/system/$u"
+done
 
 # ---------- done ----------
 trap - EXIT
 umount -R "$MNT"
+restore_printk
 
 gum style --border thick "Installed $ref on $disk" "Remove USB, then reboot." \
-  "First boot: asks password once, creates user ($USERNAME)." \
+  "User: $USERNAME" \
+  "First boot: sets password, timezone, hostname, copies dotfiles" \
   "Timezone $TIMEZONE." \
   "$([ "$hib" = yes ] && echo 'Hibernation on; verify krw hibernation:test' || echo 'Hibernation off.')"
 if [ "$hib" = yes ]; then echo "Swap ${mem_mb}MiB + resume=UUID=$swap_uuid."; fi

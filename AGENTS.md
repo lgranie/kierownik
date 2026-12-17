@@ -9,7 +9,9 @@ mise run check:lint [--fix]           # validate/lint, no build
 mise run check:trivy                  # trivy fs + config scan (HIGH/CRITICAL)
 mise run build:oci x4cxl|8745|5290     # x4cxl=headless, 8745=Hyprland AMD, 5290=Hyprland Intel
 mise run build:iso|build:qcow2 5290
-mise run run:vm|run:iso 5290
+mise run build:raw_installer 5290 [--log]        # raw USB installer (target + overlay, fully offline install)
+mise run vm:raw_installer 5290 [--installed] [--debug]
+mise run vm:qcow2|vm:raw 5290
 mise run build:wsl                    # no target arg, always krw-wsl.yml
 mise run wp:build [--event push]      # local Woodpecker run
 ```

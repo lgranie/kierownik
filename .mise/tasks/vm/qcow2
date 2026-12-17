@@ -4,7 +4,7 @@
 #USAGE flag "--debug" help="Add QEMU monitor socket and VNC for scripted control"
 set -oue pipefail
 
-disk="/tmp/output/krw-${usage_target}.qcow2"
+disk=".build/krw-${usage_target}.qcow2"
 vars="${disk%.qcow2}-OVMF_VARS.fd"
 code="/usr/share/edk2/ovmf/OVMF_CODE.fd"
 vars_template="/usr/share/edk2/ovmf/OVMF_VARS.fd"
@@ -20,7 +20,7 @@ if [ ! -f "${vars}" ]; then
 fi
 
 debug_args=()
-display_args=(-device virtio-vga-gl -display gtk,gl=on)
+display_args=(-device virtio-vga-gl -display 'gtk,gl=on')
 if [ "${usage_debug:-false}" = "true" ]; then
   # GL scanout has no readable surface for screendump, so debug is headless
   mon="${XDG_RUNTIME_DIR:-/tmp}/krw-vm-mon.sock"

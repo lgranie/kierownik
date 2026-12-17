@@ -1,51 +1,64 @@
 #!/usr/bin/env bash
-#MISE description="Build installer OCI with target image embedded (offline install, no root)"
-#USAGE arg "<target>" help="Target profile to embed" { choices "5290" "8745" "vm" "x4cxl"}
+#MISE description="Build installer OCI = target image + installer overlay (offline install, no root)"
+#USAGE arg "<target>" help="Target profile to install" { choices "5290" "8745" "vm" "x4cxl"}
+#USAGE flag "--rebuild" help="Force rebuild the target image"
 set -oue pipefail
 # shellcheck source=build/_oci_ref
 source "$(dirname "$0")/_oci_ref"
 
 TARGET="${usage_target:-${1:?usage: oci_installer <target>}}"
-BASE_INST="$(oci_ref installer)"
+TARGETREF="$(oci_ref "$TARGET")"
 INST="ghcr.io/lgranie/krw-installer-${TARGET}:$(oci_tag)"
+FORCE=""
+[ "${usage_rebuild:-false}" = "true" ] && FORCE="--force-rebuild"
 
-echo "Building base installer OCI: $BASE_INST"
-oci_ensure_local "$BASE_INST" "installer" || exit 1
+echo "Building target OCI: $TARGETREF"
+oci_ensure_local "$TARGETREF" "$TARGET" "$FORCE" || exit 1
 
-echo "Building target OCI: $(oci_ref "$TARGET")"
-oci_ensure_local "$(oci_ref "$TARGET")" "$TARGET" || exit 1
-
-# Save target image, bake into installer rootfs via podman build.
+# The installer image IS the target image with a thin overlay on top: the
+# krw-installer script + its service + a rescue getty, plus openssh-server for
+# bcvk to-disk. No tarball, no podman load, no separate base installer image:
+# the booted deployment is what `bootc install` writes to the target disk.
 BUILD_DIR="./.build"
 mkdir -p "$BUILD_DIR"
-TAR="$BUILD_DIR/krw-embed-${TARGET}.tar.gz"
-# Reuse the saved tarball unless it's missing or the user opts to replace.
-if [[ ! -f "$TAR" ]] || gum confirm "$TAR exists; replace?"; then
-  echo "Saving target -> $TAR"
-  podman save "$(oci_ref "$TARGET")" | gzip >"$TAR"
-else
-  gum log -sl info "Using existing $TAR"
-fi
+STAGE="$BUILD_DIR/installer-files"
+rm -rf "$STAGE"
+cp -r files/installer "$STAGE"
 
 # Quoted heredoc: $TARGET stays literal, resolved from build-arg in the containerfile.
-# Fedora moved homes: /root is a symlink to /var/roothome; resolve the real path first.
 cat >"$BUILD_DIR/Containerfile" <<'EOF'
-ARG BASE
-FROM ${BASE}
 ARG TARGET
-RUN mkdir -p "$(readlink -fm /root)/embedded"
-COPY krw-embed-${TARGET}.tar.gz /root/embedded/target-${TARGET}.tar.gz
+FROM ${TARGET}
+COPY installer-files/usr/bin/krw-installer /usr/bin/krw-installer
+COPY installer-files/usr/lib/systemd/system/krw-installer.service /usr/lib/systemd/system/krw-installer.service
+COPY installer-files/etc/systemd/system/getty@tty2.service.d/autologin.conf /etc/systemd/system/getty@tty2.service.d/autologin.conf
+# bcvk to-disk drives the install over SSH; the image ships with sshd masked
+# (bootc default). Unmask + enable so the ephemeral VM exposes a listener.
+# /var/roothome/.ssh must exist in the image: bcvk-root-ssh-overlay mounts
+# an overlay on /sysroot/root/.ssh and fails without the lower dir (race
+# with tmpfiles creating it at boot, SSH auth then always fails).
+# Live-only enables (sshd, tty2 autologin, installer service): krw-installer
+# masks/removes them in the installed deployment — see "Strip live-installer
+# overlay" in files/installer/usr/bin/krw-installer. firstboot/greetd are
+# masked live-only (both want tty1); the strip step unmasks them on target.
+RUN dnf install -y --nodocs openssh-server \
+    && chmod +x /usr/bin/krw-installer \
+    && install -d -m 0700 /var/roothome/.ssh && ln -sfn /var/roothome /root \
+    && systemctl unmask sshd.service \
+    && systemctl enable sshd.service krw-installer.service getty@tty2.service \
+    && systemctl mask getty@tty1.service kmsconvt@tty1.service kmsconvt@.service kmscon.service console-getty.service firstboot.service greetd.service \
+    && rm -f /etc/systemd/system/getty.target.wants/kmsconvt@tty1.service \
+    && dnf clean all
 EOF
 
 podman build \
   --pull=never \
-  --build-arg "BASE=${BASE_INST}" \
-  --build-arg "TARGET=${TARGET}" \
+  --build-arg "TARGET=${TARGETREF}" \
   -f "$BUILD_DIR/Containerfile" \
   -t "$INST" \
   "$BUILD_DIR"
 
 gum style --border thick \
-  "Embedded installer: $INST" \
-  "  target image: /root/embedded/target-${TARGET}.tar.gz" \
-  "  install: bcvk to-disk, flash, boot, installer runs on tty1 (offline ok)"
+  "Installer: $INST (target + overlay)" \
+  "  base: $TARGETREF" \
+  "  install: bcvk to-disk, flash, boot, installer runs on tty1 (fully offline)"
