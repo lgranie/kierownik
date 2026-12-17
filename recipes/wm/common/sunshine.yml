@@ -17,7 +17,7 @@ modules:
 
   - type: script
     snippets:
-      - "setcap \"cap_sys_nice=ep\" \"/usr/bin/sunshine\""
+      - "setcap \"cap_sys_nice,cap_sys_admin=+ep\" \"/usr/bin/sunshine\""
       - "firewall-offline-cmd --zone=Kierownik --add-service=sunshine"
 
   - type: systemd
