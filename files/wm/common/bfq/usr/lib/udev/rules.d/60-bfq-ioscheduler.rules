@@ -1,0 +1,4 @@
+# BFQ on NVMe: protect interactive latency under background IO load.
+# The bfq scheduler ships as a module in kierownik-kernels (workstation
+# images only, CONFIG_IOSCHED_BFQ=m); rotational devices keep their default.
+ACTION=="add|change", KERNEL=="nvme[0-9]*", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}="bfq"

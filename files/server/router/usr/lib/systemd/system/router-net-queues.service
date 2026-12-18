@@ -1,0 +1,11 @@
+[Unit]
+Description=Apply RPS/XPS CPU masks to network interface queues
+After=basic.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/router-net-queues.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
