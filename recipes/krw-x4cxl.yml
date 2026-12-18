@@ -9,12 +9,24 @@ image-version: 45
 platforms:
   - linux/amd64
 
+# module configuration, executed in order
+# you can include multiple instances of the same module
 modules:
   - from-file: base/all.yml
 
   - from-file: cpu/intel.yml
+
   - from-file: server/sshd.yml
   - from-file: server/headless.yml
+  - from-file: server/router.yml
 
+  - from-file: wm/common.yml
+  - from-file: wm/video/rpmfusion/common.yml
+
+  - type: script
+    snippets:
+      - "/tmp/files/scripts/kernel/install-kernel-rpm.sh x4cxl"
+
+  # finalize
   - from-file: finalize/all.yml
 ...

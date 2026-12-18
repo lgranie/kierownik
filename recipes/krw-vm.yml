@@ -14,12 +14,16 @@ modules:
   - from-file: vm/all.yml
 
   - from-file: cpu/hibernation/common.yml
-
   - from-file: cpu/common/realtime.yml
   - from-file: cpu/common/hardening.yml
 
   - from-file: wm/common.yml
-  - from-file: wm/video/rpmfusion/qemu64.yml
+  - from-file: wm/video/rpmfusion/common.yml
 
+  - type: script
+    snippets:
+      - "/tmp/files/scripts/kernel/install-kernel-rpm.sh x4cxl"
+
+  # finalize
   - from-file: finalize/all.yml
 ...

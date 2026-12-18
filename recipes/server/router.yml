@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=https://schema.blue-build.org/recipe-v1.json
+---
+# x4cxl WAN router/NAT tuning: TCP buffer sizes + RPS/XPS queue steering.
+modules:
+  - type: files
+    files:
+      - source: server/router
+        destination: /
+
+  - type: script
+    snippets:
+      - "chmod 755 /usr/libexec/router-net-queues.sh"
+
+  - type: systemd
+    system:
+      enabled:
+        - router-net-queues.service
+...
