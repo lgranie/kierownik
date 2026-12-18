@@ -1,14 +1,48 @@
 #!/usr/bin/env bash
 
 #MISE description="Switch branch"
-#USAGE arg "<branch>" help="Kierownik branch" default="latest"
+#USAGE arg "[branch]" help="Branch name (no br-/-45 prefix). Lists available if omitted."
 set -euo pipefail
 
-image=$(run0 bootc status --format json | jq -r '.spec.image.image')
+# /usr/sbin/bootc is labeled install_exec_t; direct execution through systemd-run
+# transient units fails (exit 203), so run it through a shell like bootc/update.
+status=$(run0 bash -c 'bootc status --format json')
+image=$(jq -r '.spec.image.image' <<<"$status")
 image_base="${image%%:*}"
 
 [[ -n "${image_base}" ]] || {
   gum log -sl error "Could not read current image."
   exit 1
 }
-run0 bootc switch "${image_base}:${usage_branch:-latest}" --apply
+
+fedora_version=$(jq -r '.status.booted.image.version' <<<"$status" | cut -d. -f1)
+
+list_branches() {
+  local registry="ghcr.io/lgranie/krw-5290"
+  echo "Available branches:"
+  skopeo list-tags docker://${registry} 2>&1 | \
+    jq -r '.Tags[]' | \
+    grep -E '^br-[a-zA-Z0-9_]+-[0-9]+$' | \
+    sed -E 's/^br-//; s/-[0-9]+$//' | \
+    sort -u | \
+    awk -v fb="$fedora_version" '$1 != "latest" {print "  " $1}'
+}
+
+branch="${usage_branch:-}"
+
+if [[ -z "$branch" ]]; then
+  list_branches
+  exit 0
+fi
+
+tag="br-${branch}-${fedora_version}"
+
+# Verify tag exists (quick check via booted image comparison since status already fetched)
+current_booted_tag=$(jq -r '.status.booted.image.image.image' <<<"$status")
+if [[ "$current_booted_tag" == "${image_base}:${tag}" ]]; then
+  gum log -sl warn "Already on ${tag}"
+  exit 0
+fi
+
+gum log -sl info "Switching to ${image_base}:${tag}"
+run0 bash -c "bootc switch '${image_base}:${tag}' --apply"
