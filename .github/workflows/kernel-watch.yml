@@ -1,0 +1,44 @@
+---
+name: kernel-watch
+on:
+  schedule:
+    # Daily at 05:00 UTC — after kierownik-kernels build
+    - cron: "00 05 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  check:
+    name: Dispatch build on new kernel release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Compare latest kernel release with last successful build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          read -r tag published <<< "$(gh api repos/lgranie/kierownik-kernels/releases/latest --jq '[.tag_name, .published_at] | @tsv')"
+          last_success="$(gh api "repos/${GH_REPO}/actions/workflows/build.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].created_at // "none"')"
+          in_progress="$(gh api "repos/${GH_REPO}/actions/workflows/build.yml/runs?branch=main&per_page=10" --jq '[.workflow_runs[] | select(.status == "queued" or .status == "in_progress")] | length')"
+
+          echo "kernel release ${tag} published ${published}"
+          echo "last successful main build: ${last_success}"
+          echo "in-progress main builds: ${in_progress}"
+
+          if [[ "${in_progress}" != "0" ]]; then
+            echo "build already running, skipping"
+            exit 0
+          fi
+
+          # ISO8601 timestamps compare lexicographically.
+          if [[ "${last_success}" == "none" || "${published}" > "${last_success}" ]]; then
+            echo "new kernel release, dispatching build.yml on main"
+            gh workflow run build.yml --ref main
+          else
+            echo "last successful build already includes latest kernel"
+          fi
+...
