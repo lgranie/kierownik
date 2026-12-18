@@ -167,19 +167,6 @@ sensor_property() {
     net.hadess.SensorProxy "$1" 2>/dev/null
 }
 
-# The property, if some claimer is keeping it up to date.
-sensor_property_orientation() {
-  local raw
-  raw="$(sensor_property AccelerometerOrientation)" || return 1
-  raw="${raw#s }"
-  raw="${raw%\"}"
-  raw="${raw#\"}"
-  case "$raw" in
-    "" | undefined) return 1 ;;
-  esac
-  printf '%s' "$raw"
-}
-
 # "    Accelerometer orientation changed: right-up" → "right-up".
 sensor_line_orientation() {
   local line="$1"
@@ -188,23 +175,33 @@ sensor_line_orientation() {
   printf '%s' "${line%% *}"
 }
 
-# Without the daemon there is no claim, so make one briefly and take the first
-# answer monitor-sensor prints. Only the CLI paths pay for this.
-sensor_claim_once() {
+# Internal: get raw orientation from iio-sensor-proxy.
+# Tries D-Bus property first (requires an active claim), then falls back to
+# a one-shot monitor-sensor claim. Returns the iio-sensor-proxy name
+# (normal, right-up, bottom-up, left-up, undefined).
+_sensor_get_raw() {
+  # Try D-Bus property (fast, works when daemon holds the claim)
+  local raw
+  raw="$(sensor_property AccelerometerOrientation 2>/dev/null)" || raw=""
+  raw="${raw#s }"
+  raw="${raw%\"}"
+  raw="${raw#\"}"
+  case "$raw" in
+    "" | undefined) ;;
+    *) printf '%s' "$raw"; return 0 ;;
+  esac
+
+  # Fallback: one-shot claim via monitor-sensor (slow, 2s timeout)
   command -v monitor-sensor >/dev/null 2>&1 || return 1
-  local out raw
-  out="$(timeout 2 monitor-sensor --accel 2>/dev/null | head -4)" || true
-  raw="$(sed -n 's/.*orientation changed: \([a-z-]*\).*/\1/p' <<<"$out" | head -1)"
+  local out
+  out="$(timeout 2 monitor-sensor --accel 2>/dev/null | head -4)" || return 1
+  raw="$(sed -n 's/.*orientation changed: \([a-z-]*\).*//p' <<<"$out" | head -1)"
   [[ -n "$raw" ]] ||
-    raw="$(sed -n 's/.*(orientation: \([a-z-]*\),.*/\1/p' <<<"$out" | head -1)"
+    raw="$(sed -n 's/.*(orientation: \([a-z-]*\),.*//p' <<<"$out" | head -1)"
   case "$raw" in
     "" | undefined) return 1 ;;
   esac
   printf '%s' "$raw"
-}
-
-sensor_raw_orientation() {
-  sensor_property_orientation || sensor_claim_once
 }
 
 # iio-sensor-proxy names the orientation by the edge of the machine pointing
@@ -220,16 +217,35 @@ orientation_name() {
   esac
 }
 
+# Public: get mapped orientation (normal, right, inverted, left).
+# Uses _sensor_get_raw internally.
 sensor_orientation() {
   local raw
-  raw="$(sensor_raw_orientation)" || return 1
+  raw="$(_sensor_get_raw)" || return 1
   orientation_name "$raw"
 }
+
+# Backward compatibility aliases
+sensor_raw_orientation() { _sensor_get_raw; }
+sensor_property_orientation() {
+  local raw
+  raw="$(sensor_property AccelerometerOrientation 2>/dev/null)" || return 1
+  raw="${raw#s }"
+  raw="${raw%\"}"
+  raw="${raw#\"}"
+  case "$raw" in
+    "" | undefined) return 1 ;;
+  esac
+  printf '%s' "$raw"
+}
+
 
 sensor_stream_start() {
   sensor_stream_stop
   command -v monitor-sensor >/dev/null 2>&1 || return 1
   coproc SENSOR { exec monitor-sensor --accel 2>/dev/null; }
+  # Verify the coproc child is alive (exec may have failed)
+  kill -0 "${SENSOR_PID}" 2>/dev/null || { log "monitor-sensor failed to start"; return 1; }
   SENSOR_FD="${SENSOR[0]}"
 }
 
@@ -242,6 +258,8 @@ sensor_stream_stop() {
   SENSOR_FD=""
 }
 
+# Hyprland transform enum: 0=0°, 1=90°, 2=180°, 3=270° (counter-clockwise).
+# iio-sensor-proxy reports the edge pointing UP; we rotate the panel the opposite way.
 orientation_transform() {
   case "$1" in
     normal) printf '0' ;;
@@ -498,9 +516,12 @@ noctalia_auto_hide() {
   [[ -n "$dump" ]] || return 1
 
   if command -v tq >/dev/null 2>&1; then
-    local smart auto_hide
-    smart="$(printf '%s\n' "$dump" | tq -o json '.' 2>/dev/null | jq -r '.default?.smart_auto_hide // false')"
-    auto_hide="$(printf '%s\n' "$dump" | tq -o json '.' 2>/dev/null | jq -r '.default?.auto_hide // false')"
+    local smart auto_hide section
+    section="${1:-bar}"
+    smart="$(printf '%s
+' "$dump" | tq -o json '.' 2>/dev/null | jq -r --arg s "$section" '.[$s]?.default?.smart_auto_hide // false')"
+    auto_hide="$(printf '%s
+' "$dump" | tq -o json '.' 2>/dev/null | jq -r --arg s "$section" '.[$s]?.default?.auto_hide // false')"
     if [[ "$smart" == "true" ]]; then
       printf 'smart'
     elif [[ "$auto_hide" == "true" ]]; then
@@ -509,10 +530,12 @@ noctalia_auto_hide() {
       printf 'off'
     fi
   else
-    # Fallback to grep for systems without tq
-    if grep -qE '^[[:space:]]*smart_auto_hide = true$' <<<"$dump"; then
+    # Fallback to grep for systems without tq. Only match within [bar.default].
+    # awk prints from [bar.default] to next [ section header (exclusive).
+    bar_section="$(awk '/^\[bar\.default\]/ {p=1; print; next} p && /^\[/ {exit} p {print}' <<<"$dump")"
+    if grep -qE '^[[:space:]]*smart_auto_hide = true$' <<<"$bar_section"; then
       printf 'smart'
-    elif grep -qE '^[[:space:]]*auto_hide = true$' <<<"$dump"; then
+    elif grep -qE '^[[:space:]]*auto_hide = true$' <<<"$bar_section"; then
       printf 'on'
     else
       printf 'off'
@@ -583,6 +606,8 @@ noctalia_exit() {
 wvkbd_unit_state() {
   local state
   state="$(systemctl --user is-enabled wvkbd.service 2>/dev/null)" || true
+  # "static" means enabled by the image (not user); treat as enabled
+  [[ "$state" == "static" ]] && state="enabled"
   printf '%s' "${state:-absent}"
 }
 
@@ -707,7 +732,7 @@ cmd_daemon() {
   sensor_stream_start || log "monitor-sensor not found; cannot follow the accelerometer"
   trap 'sensor_stream_stop' EXIT
 
-  local noctalia_tries=0 line
+  local noctalia_tries=0 line sensor_stream_lost=0
   while :; do
     # The switch bind, the keyboard base coming and going and `krw-tablet
     # mode` all just move the files this reads.
@@ -730,10 +755,14 @@ cmd_daemon() {
 
     if IFS= read -r -t "$INTERVAL" -u "$SENSOR_FD" line; then
       rotate_for_line "$line"
+      sensor_stream_lost=0
     elif ! kill -0 "${SENSOR_PID:-0}" 2>/dev/null; then
       # iio-sensor-proxy restarted, or the claim was dropped: taking it again
       # re-prints the current orientation, so the panel catches up as well.
-      log "accelerometer stream ended, claiming it again"
+      if [[ "${sensor_stream_lost:-0}" -eq 0 ]]; then
+        log "accelerometer stream ended, claiming it again"
+        sensor_stream_lost=1
+      fi
       sensor_stream_start || true
     fi
   done
@@ -968,6 +997,39 @@ self_check() {
       log "INFO: monitor_field returned empty (panel not present or hyprctl issue)"
     fi
   fi
+
+  # Test desired_mode priority: manual > switch > base-absent
+  local test_dir
+  test_dir="$(mktemp -d)"
+  # Export functions so the subshell can use them
+  export -f desired_mode session_value base_attached topology_known usb_keyboard_attached usb_touchpad_attached
+  MANUAL_STATE="$test_dir/manual" SWITCH_STATE="$test_dir/switch"   MODE_STATE="$test_dir/mode" HYPRLAND_INSTANCE_SIGNATURE="test-sig"   FORCE=0 INPUT_DIR="/dev/null"   bash -c '
+    # Test 1: manual=off overrides switch=on and base-absent
+    printf "test-sig off\n" > "$MANUAL_STATE"
+    printf "test-sig on\n" > "$SWITCH_STATE"
+    result=$(desired_mode)
+    [[ "$result" == "off" ]] || { echo "FAIL: manual off should win"; exit 1; }
+    # Test 2: manual=on overrides everything
+    printf "test-sig on\n" > "$MANUAL_STATE"
+    result=$(desired_mode)
+    [[ "$result" == "on" ]] || { echo "FAIL: manual on should win"; exit 1; }
+    # Test 3: no manual, switch=on wins
+    rm -f "$MANUAL_STATE"
+    printf "test-sig on\n" > "$SWITCH_STATE"
+    result=$(desired_mode)
+    [[ "$result" == "on" ]] || { echo "FAIL: switch on should win"; exit 1; }
+    # Test 4: no manual, no switch, base absent -> on
+    rm -f "$SWITCH_STATE"
+    FORCE=1 result=$(desired_mode)
+    [[ "$result" == "on" ]] || { echo "FAIL: base absent should be on"; exit 1; }
+    # Test 5: no manual, no switch, base attached -> off
+    FORCE=0 result=$(desired_mode)
+    [[ "$result" == "off" ]] || { echo "FAIL: base attached should be off"; exit 1; }
+    echo "desired_mode priority tests passed"
+  ' || {
+    log "ERROR: desired_mode priority test failed"
+    ((errors++))
+  }
 
   if [[ $errors -eq 0 ]]; then
     log "self-check: OK"

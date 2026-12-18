@@ -16,4 +16,7 @@ PID=$!
 
 echo "${PID}" >"${PID_FILE}"
 
+# Reap the child on SIGTERM (systemctl stop) so the PID file doesn't go stale.
+trap 'kill "${PID}" 2>/dev/null; wait "${PID}" 2>/dev/null; rm -f "${PID_FILE}"; exit 0' TERM
+
 wait "${PID}"
