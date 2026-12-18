@@ -38,7 +38,6 @@ modules:
         - flatpak-update.timer
       masked:
         - flatpak-add-fedora-repos.service
-        - flatpak-system-grants.service
     user:
       enabled:
         - flatpak-user-lockdown.service
