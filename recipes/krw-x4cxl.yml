@@ -14,7 +14,7 @@ platforms:
 modules:
   - from-file: base/all.yml
 
-  - from-file: cpu/intel.yml
+  - from-file: cpu/intel/alder_lake.yml
 
   - from-file: server/sshd.yml
   - from-file: server/headless.yml
