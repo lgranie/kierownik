@@ -13,7 +13,7 @@ modules:
   - from-file: base/all.yml
   - from-file: base/wifi.yml
 
-  - from-file: cpu/intel.yml
+  - from-file: cpu/intel/kaby_lake.yml
   - from-file: cpu/hibernation/intel.yml
 
   - from-file: wm/5290.yml

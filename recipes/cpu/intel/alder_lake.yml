@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=https://schema.blue-build.org/recipe-v1.json
+---
+# Topton X4C-XL (Alder Lake-N, Gen12): GuC submission + HuC both supported
+# (=3, same as the i915 auto default for this platform; pinned explicitly
+# so the per-platform value is visible here, not inherited). Submission
+# makes GuC firmware mandatory — shipped in the initrd via DRM_I915=m.
+modules:
+  - from-file: cpu/intel/common.yml
+
+  - type: kargs
+    arch: x86_64
+    kargs:
+      - i915.enable_guc=3
+...

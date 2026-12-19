@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://schema.blue-build.org/recipe-v1.json
+---
+# Dell Latitude 5290 (Kaby Lake, Gen9): GuC submission is N/A; =2 is HuC load
+# only (HuC authenticated by GuC). Explicit because the auto default (-1)
+# maps pre-Gen12 to 0, i.e. no GuC/HuC firmware loading at all.
+modules:
+  - from-file: cpu/intel/common.yml
+
+  - type: kargs
+    arch: x86_64
+    kargs:
+      - i915.enable_guc=2
+...
