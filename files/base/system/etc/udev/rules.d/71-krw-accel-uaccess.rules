@@ -1,0 +1,5 @@
+# Give the active local seat access to DRM accelerator devices (Intel NPU,
+# AMD XDNA, ...) in case a driver package restricts /dev/accel/* to the
+# render group. Named 71- so TAG+="uaccess" lands before 73-seat-late.rules.
+# Inert on machines without /dev/accel/*.
+SUBSYSTEM=="accel", KERNEL=="accel*", TAG+="uaccess"
