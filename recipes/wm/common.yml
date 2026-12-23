@@ -12,6 +12,7 @@ modules:
   - from-file: wm/common/herdr-app.yml
   - from-file: wm/common/hypr.yml
   - from-file: wm/common/noctalia.yml
+  - from-file: wm/common/oomd.yml
   - from-file: wm/common/printer.yml
   - from-file: wm/common/syncthing-ui.yml
   - from-file: wm/common/synth.yml
