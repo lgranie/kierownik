@@ -8,4 +8,9 @@ modules:
       # gets hugepages with zero boot-time RAM reservation. Slightly faster
       # than always for llama.cpp CPU inference (Phoronix, Linux 6.18 LTS).
       - transparent_hugepage=madvise
+
+  - type: files
+    files:
+      - source: cpu/common
+        destination: /
 ...
