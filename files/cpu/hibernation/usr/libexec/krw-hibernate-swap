@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Turn the fstab hibernation swap partition on only while hibernating, so
+# normal operation swaps to zram only. The partition is noauto in fstab;
+# krw-hibernate-swap.service calls this around hibernate/suspend-then-
+# hibernate. A partition already on before hibernate is left on.
+set -oue pipefail
+
+FSTAB="${KRW_FSTAB:-/etc/fstab}"
+MARKER="${KRW_HIBERNATE_SWAP_MARKER:-/run/krw-hibernate-swap}"
+
+swap_dev() {
+  local spec
+  spec="$(awk '$3 == "swap" && $1 !~ /^#/ {print $1; exit}' "$FSTAB" 2>/dev/null || true)"
+  [[ -n "$spec" ]] || return 1
+  case "$spec" in
+    UUID=*) blkid -U "${spec#UUID=}" ;;
+    LABEL=*) blkid -L "${spec#LABEL=}" ;;
+    *) printf '%s\n' "$spec" ;;
+  esac
+}
+
+case "${1:-}" in
+  on)
+    dev="$(swap_dev)" || exit 0 # no hibernation partition configured
+    if grep -qxF "$dev" <<<"$(swapon --show=NAME --noheadings || true)"; then
+      exit 0 # already on (e.g. manual swapon); not ours to turn off
+    fi
+    swapon -p 0 "$dev"
+    printf '%s\n' "$dev" >"$MARKER"
+    ;;
+  off)
+    [[ -f "$MARKER" ]] || exit 0
+    dev="$(cat "$MARKER")"
+    rm -f "$MARKER"
+    swapoff "$dev"
+    ;;
+  *)
+    echo "usage: $0 on|off" >&2
+    exit 2
+    ;;
+esac

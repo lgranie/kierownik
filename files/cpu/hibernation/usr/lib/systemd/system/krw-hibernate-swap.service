@@ -1,0 +1,17 @@
+# The hibernation swap partition is noauto in fstab, so the desktop only
+# ever swaps to zram in normal use. This turns it on just before the kernel
+# writes its image there, and off again once the machine has resumed.
+[Unit]
+Description=Turn the hibernation swap partition on only while hibernating
+Before=systemd-hibernate.service systemd-hybrid-sleep.service systemd-suspend-then-hibernate.service
+StopWhenUnneeded=yes
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/krw-hibernate-swap on
+ExecStop=/usr/libexec/krw-hibernate-swap off
+TimeoutStopSec=5min
+
+[Install]
+RequiredBy=systemd-hibernate.service systemd-hybrid-sleep.service systemd-suspend-then-hibernate.service

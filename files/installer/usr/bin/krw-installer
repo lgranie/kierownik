@@ -295,7 +295,8 @@ done
 
 printf 'UUID=%s /boot/efi vfat umask=0077,shortname=winnt 0 2\n' "$esp_uuid" >>"$dep_etc/fstab"
 if [ "$hib" = yes ]; then
-  printf 'UUID=%s none swap defaults 0 0\n' "$swap_uuid" >>"$dep_etc/fstab"
+  # noauto: krw-hibernate-swap.service activates it only to hibernate
+  printf 'UUID=%s none swap noauto,pri=0 0 0\n' "$swap_uuid" >>"$dep_etc/fstab"
 fi
 
 # pre-seed kierownik firstboot (non-secret only; password asked once on target;

@@ -11,4 +11,9 @@ modules:
     files:
       - source: cpu/hibernation
         destination: /
+
+  - type: systemd
+    system:
+      enabled:
+        - krw-hibernate-swap.service
 ...

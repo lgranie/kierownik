@@ -106,9 +106,9 @@ if [[ -n "${existing_swap}" ]]; then
   }
   if [[ "${in_fstab}" != yes ]]; then
     if [[ -n "${existing_uuid}" ]]; then
-      run0 bash -c "printf 'UUID=%s none swap defaults 0 0\n' '${existing_uuid}' >> /etc/fstab"
+      run0 bash -c "printf 'UUID=%s none swap noauto,pri=0 0 0\n' '${existing_uuid}' >> /etc/fstab"
     else
-      run0 bash -c "printf '%s none swap defaults 0 0\n' '${existing_swap}' >> /etc/fstab"
+      run0 bash -c "printf '%s none swap noauto,pri=0 0 0\n' '${existing_swap}' >> /etc/fstab"
     fi
   fi
   if [[ "${swap_on}" != yes ]]; then
@@ -253,10 +253,10 @@ uuid="$(blkid -s UUID -o value "${newpart}" 2>/dev/null || true)"
 if [[ -z "${uuid}" ]]; then
   # user-level blkid cannot always read the superblock; a path line works for resume too
   if ! grep -qF "${newpart}" /etc/fstab 2>/dev/null; then
-    run0 bash -c "printf '%s none swap defaults 0 0\n' '${newpart}' >> /etc/fstab"
+    run0 bash -c "printf '%s none swap noauto,pri=0 0 0\n' '${newpart}' >> /etc/fstab"
   fi
 elif ! grep -qF "${uuid}" /etc/fstab 2>/dev/null; then
-  run0 bash -c "printf 'UUID=%s none swap defaults 0 0\n' '${uuid}' >> /etc/fstab"
+  run0 bash -c "printf 'UUID=%s none swap noauto,pri=0 0 0\n' '${uuid}' >> /etc/fstab"
 fi
 
 gum log -sl info "Swap active on ${newpart} (UUID=${uuid})."

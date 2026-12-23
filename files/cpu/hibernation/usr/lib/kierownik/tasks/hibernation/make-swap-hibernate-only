@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+#MISE description="Keep the hibernation swap partition off except while hibernating (noauto in fstab)"
+set -oue pipefail
+
+swap_line="$(awk '$3 == "swap" && $1 !~ /^#/ {print; exit}' /etc/fstab 2>/dev/null || true)"
+[[ -n "$swap_line" ]] || {
+  gum log -sl error "No swap entry in /etc/fstab. Run the create-partition task first."
+  exit 1
+}
+
+case "$swap_line" in
+  *"noauto"*)
+    gum log -sl info "Swap is already hibernate-only: $swap_line"
+    exit 0
+    ;;
+esac
+
+gum style --border thick "Current swap entry:" "$swap_line" "" \
+  "This makes it noauto,pri=0 and turns it off now. Hibernation activates" \
+  "it on demand (krw-hibernate-swap.service); daily swapping stays on zram."
+gum confirm "Make the swap partition hibernate-only?" || {
+  gum log -sl warn "No changes applied."
+  exit 0
+}
+
+spec="$(awk '$3 == "swap" && $1 !~ /^#/ {print $1; exit}' /etc/fstab)"
+case "$spec" in
+  UUID=*) dev="$(blkid -U "${spec#UUID=}" 2>/dev/null || printf '%s' "$spec")" ;;
+  *) dev="$spec" ;;
+esac
+
+run0 bash -c "
+  cp -a /etc/fstab /etc/fstab.bak-\$(date +%Y%m%d%H%M%S)
+  awk '\$3 == \"swap\" && \$1 !~ /^#/ {
+    gsub(/(^|,)defaults(,|\$)/, \",\", \$4); gsub(/^,+|,+$/, \"\", \$4)
+    \$4 = \$4 == \"\" ? \"noauto,pri=0\" : \$4 \",noauto,pri=0\"
+  } {print}' /etc/fstab > /etc/fstab.new &&
+  cat /etc/fstab.new > /etc/fstab && rm -f /etc/fstab.new
+"
+
+if grep -qxF "$dev" <<<"$(swapon --show=NAME --noheadings 2>/dev/null || true)"; then
+  if run0 swapoff "$dev"; then
+    gum log -sl info "Swap on $dev turned off; zram remains."
+  else
+    gum log -sl warn "Could not turn $dev off now (pages in use?); it stays on until reboot, then noauto applies."
+  fi
+fi
+
+gum log -sl info "Done. Hibernation now switches the swap partition on only to hibernate."
+gum log -sl info "Verify with the hibernation test task."
