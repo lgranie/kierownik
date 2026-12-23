@@ -215,7 +215,7 @@ if [[ "${free_bytes}" -lt "${need_bytes}" ]]; then
   }
 fi
 
-pttype="$(blkid -s PTTYPE -o value "${disk_resolved}" 2>/dev/null || true)"
+pttype="$(run0 bash -c "blkid -s PTTYPE -o value '${disk_resolved}'" 2>/dev/null || true)"
 if [[ "${pttype}" == "gpt" ]]; then
   part_type="${SWAP_GPT_GUID}"
 elif [[ "${pttype}" == "dos" ]]; then
@@ -249,7 +249,7 @@ newpart="$(comm -13 <(printf "%s\n" "${before}" | sort) <(printf "%s\n" "${after
 
 run0 mkswap "${newpart}"
 run0 bash -c "swapon '${newpart}'"
-uuid="$(blkid -s UUID -o value "${newpart}" 2>/dev/null || true)"
+uuid="$(run0 bash -c "blkid -s UUID -o value '${newpart}'" 2>/dev/null || true)"
 if [[ -z "${uuid}" ]]; then
   # user-level blkid cannot always read the superblock; a path line works for resume too
   if ! grep -qF "${newpart}" /etc/fstab 2>/dev/null; then

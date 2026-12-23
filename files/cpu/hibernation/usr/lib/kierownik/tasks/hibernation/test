@@ -75,12 +75,13 @@ else
   gum log -sl warn "⚠ Dracut hibernation configuration not found"
 fi
 
-# Test 6: Check initramfs
+# Test 6: Check initramfs (bootc layout: /boot/ostree/default-*/initramfs-*.img, root-only)
 gum log -sl info "Test 6: Checking initramfs..."
-initramfs=$(ls /boot/initramfs-* 2>/dev/null | head -1)
+initramfs="$(ls -t /boot/ostree/default-*/initramfs-*.img /boot/initramfs-* 2>/dev/null | head -1 || true)"
 if [ -n "$initramfs" ]; then
   gum log -sl info "  Initramfs: $initramfs"
-  if lsinitrd -f /lib/systemd/system/systemd-hibernate.service "$initramfs" >/dev/null 2>&1; then
+  listing="$(run0 lsinitrd "$initramfs" 2>/dev/null || true)"
+  if grep -q "systemd-hibernate" <<<"$listing"; then
     gum log -sl info "✓ Initramfs contains hibernation support"
   else
     gum log -sl warn "⚠ Initramfs may not contain hibernation support"

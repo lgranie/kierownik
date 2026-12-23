@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=https://schema.blue-build.org/recipe-v1.json
 ---
 # Shared kernel hardening args for all CPU profiles.
+# No lockdown=integrity: kernel lockdown disables hibernation (unsigned resume image).
 # Printing-safe: no USB tweaks. QEMU-safe: no virtio blacklists.
 # Per-CPU IOMMU enables stay in cpu/{intel,amd}.yml.
 modules:
@@ -8,7 +9,7 @@ modules:
     arch: x86_64
     kargs:
       - mitigations=auto
-      - lockdown=integrity
+      # - lockdown=integrity
       - init_on_alloc=1
       - init_on_free=1
       - page_alloc.shuffle=1
