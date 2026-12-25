@@ -5,6 +5,8 @@
 # ships a single kernel. Usage: install-kernel-rpm.sh <machine>
 set -oue pipefail
 
+mkdir -p /var/tmp
+
 machine="${1:?machine, e.g. 5290}"
 repo_url=https://github.com/lgranie/kierownik-kernels
 api_url=https://api.github.com/repos/lgranie/kierownik-kernels
