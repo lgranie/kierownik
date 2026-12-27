@@ -3,7 +3,14 @@
 set -euo pipefail
 
 for id in $(loginctl list-sessions -j | jq -r '.[] | .session'); do
-  source <(loginctl show-session -p Type -p Name ${id})
+  # Parse key=value output; never source session data in a root service.
+  Type="" Name=""
+  while IFS='=' read -r key value; do
+    case "$key" in
+      Type) Type="$value" ;;
+      Name) Name="$value" ;;
+    esac
+  done < <(loginctl show-session -p Type -p Name "${id}")
   if [[ ${Type} =~ (wayland|x11) ]]; then
     # Run in the user manager so notify-send can wait for the click without
     # blocking this system service.

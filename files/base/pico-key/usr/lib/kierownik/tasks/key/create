@@ -40,9 +40,9 @@ if [[ "${mode}" == "openpgp" ]]; then
       printf '%s\n' admin generate n 0 y 2 1 "${name}" "${email}" "" O quit |
         gpg --batch --yes --pinentry-mode loopback --pin "${admin_pin}" \
           --command-fd 0 --status-fd 2 --expert --card-edit || {
-        gum log -sl error "On-card generate failed (prompt drift?). Transcript above; retry via: gpg --card-edit"
-        exit 1
-      }
+          gum log -sl error "On-card generate failed (prompt drift?). Transcript above; retry via: gpg --card-edit"
+          exit 1
+        }
       unset admin_pin
     fi
   else

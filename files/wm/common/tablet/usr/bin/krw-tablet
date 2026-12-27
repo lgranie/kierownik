@@ -188,7 +188,9 @@ _sensor_get_raw() {
   raw="${raw#\"}"
   case "$raw" in
     "" | undefined) ;;
-    *) printf '%s' "$raw"; return 0 ;;
+    *)
+      printf '%s' "$raw"; return 0
+      ;;
   esac
 
   # Fallback: one-shot claim via monitor-sensor (slow, 2s timeout)
@@ -239,13 +241,14 @@ sensor_property_orientation() {
   printf '%s' "$raw"
 }
 
-
 sensor_stream_start() {
   sensor_stream_stop
   command -v monitor-sensor >/dev/null 2>&1 || return 1
   coproc SENSOR { exec monitor-sensor --accel 2>/dev/null; }
   # Verify the coproc child is alive (exec may have failed)
-  kill -0 "${SENSOR_PID}" 2>/dev/null || { log "monitor-sensor failed to start"; return 1; }
+  kill -0 "${SENSOR_PID}" 2>/dev/null || {
+    log "monitor-sensor failed to start"; return 1
+  }
   SENSOR_FD="${SENSOR[0]}"
 }
 
@@ -408,8 +411,7 @@ usb_touchpad_attached() {
   for node in "$INPUT_DIR"/*event-mouse; do
     [[ -e "$node" ]] || continue
     [[ "${node##*/}" == *usb-* ]] || continue
-    udevadm info --query=property --name="$node" 2>/dev/null |
-      grep -qx 'ID_INPUT_TOUCHPAD=1' && return 0
+    grep -qx 'ID_INPUT_TOUCHPAD=1' < <(udevadm info --query=property --name="$node" 2>/dev/null) && return 0
   done
   return 1
 }
@@ -425,7 +427,7 @@ topology_known() {
   for node in "$INPUT_DIR"/*-kbd "$INPUT_DIR"/*event-mouse; do
     [[ -e "$node" ]] || continue
     case "${node##*/}" in
-      platform-i8042-serio-*-event-kbd|*usb-*) return 0 ;;
+      platform-i8042-serio-*-event-kbd | *usb-*) return 0 ;;
     esac
   done
   return 1
@@ -544,7 +546,7 @@ noctalia_auto_hide() {
 }
 
 noctalia_dock_enabled() {
-  noctalia_config dock | grep -qE '^[[:space:]]*enabled = true$'
+  grep -qE '^[[:space:]]*enabled = true$' < <(noctalia_config dock)
 }
 
 noctalia_bar_visible() {
@@ -1003,7 +1005,7 @@ self_check() {
   test_dir="$(mktemp -d)"
   # Export functions so the subshell can use them
   export -f desired_mode session_value base_attached topology_known usb_keyboard_attached usb_touchpad_attached
-  MANUAL_STATE="$test_dir/manual" SWITCH_STATE="$test_dir/switch"   MODE_STATE="$test_dir/mode" HYPRLAND_INSTANCE_SIGNATURE="test-sig"   FORCE=0 INPUT_DIR="/dev/null"   bash -c '
+  MANUAL_STATE="$test_dir/manual" SWITCH_STATE="$test_dir/switch" MODE_STATE="$test_dir/mode" HYPRLAND_INSTANCE_SIGNATURE="test-sig" FORCE=0 INPUT_DIR="/dev/null" bash -c '
     # Test 1: manual=off overrides switch=on and base-absent
     printf "test-sig off\n" > "$MANUAL_STATE"
     printf "test-sig on\n" > "$SWITCH_STATE"

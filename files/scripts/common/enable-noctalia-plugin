@@ -17,13 +17,13 @@ ID="${1:?usage: enable-noctalia-plugin <author/plugin-id>}"
 TARGET="${NOCTALIA_SYSTEM_PLUGINS_TOML:-/usr/lib/kierownik/noctalia/config/plugins.toml}"
 
 if [[ ! "${ID}" =~ ^[^/[:space:]]+/[^/[:space:]]+$ ]]; then
-    echo "enable-noctalia-plugin: invalid plugin id '${ID}' (want author/name)" >&2
-    exit 1
+  echo "enable-noctalia-plugin: invalid plugin id '${ID}' (want author/name)" >&2
+  exit 1
 fi
 
 if [[ ! -f "${TARGET}" ]]; then
-    mkdir -p "$(dirname "${TARGET}")"
-    cat > "${TARGET}" <<'EOF'
+  mkdir -p "$(dirname "${TARGET}")"
+  cat >"${TARGET}" <<'EOF'
 [plugins]
 enabled = []
 
@@ -31,14 +31,14 @@ EOF
 fi
 
 if grep -qF "\"${ID}\"" "${TARGET}"; then
-    echo "enable-noctalia-plugin: ${ID} already enabled"
-    exit 0
+  echo "enable-noctalia-plugin: ${ID} already enabled"
+  exit 0
 fi
 
 # Append inside the enabled = [...] line (single-line array by convention).
 grep -Eq '^enabled = \[.*\]$' "${TARGET}" || {
-    echo "enable-noctalia-plugin: no single-line 'enabled = [...]' in ${TARGET}" >&2
-    exit 1
+  echo "enable-noctalia-plugin: no single-line 'enabled = [...]' in ${TARGET}" >&2
+  exit 1
 }
 
 tmp="$(mktemp)"
@@ -49,20 +49,20 @@ awk -v id="${ID}" '
     done = 1
 }
 { print }
-' "${TARGET}" > "${tmp}"
-cat "${tmp}" > "${TARGET}"
+' "${TARGET}" >"${tmp}"
+cat "${tmp}" >"${TARGET}"
 rm -f "${tmp}"
 
 grep -qF "\"${ID}\"" "${TARGET}" || {
-    echo "enable-noctalia-plugin: append failed for ${ID}" >&2
-    exit 1
+  echo "enable-noctalia-plugin: append failed for ${ID}" >&2
+  exit 1
 }
 
 if command -v python3 >/dev/null; then
-    python3 -c "import tomllib; d = tomllib.load(open('${TARGET}','rb')); assert '${ID}' in d['plugins']['enabled'], 'id missing after edit'" || {
-        echo "enable-noctalia-plugin: ${TARGET} invalid TOML after edit" >&2
-        exit 1
-    }
+  python3 -c "import tomllib; d = tomllib.load(open('${TARGET}','rb')); assert '${ID}' in d['plugins']['enabled'], 'id missing after edit'" || {
+    echo "enable-noctalia-plugin: ${TARGET} invalid TOML after edit" >&2
+    exit 1
+  }
 fi
 
 echo "enable-noctalia-plugin: ${ID} enabled"

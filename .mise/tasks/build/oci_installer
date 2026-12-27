@@ -23,7 +23,7 @@ BUILD_DIR="./.build"
 mkdir -p "$BUILD_DIR"
 STAGE="$BUILD_DIR/installer-files"
 rm -rf "$STAGE"
-cp -r files/installer "$STAGE"
+cp -R files/installer "$STAGE"
 
 # Quoted heredoc: $TARGET stays literal, resolved from build-arg in the containerfile.
 cat >"$BUILD_DIR/Containerfile" <<'EOF'

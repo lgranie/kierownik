@@ -3,43 +3,43 @@
 set -euo pipefail
 
 if [[ -n "${NOTIFY_ACTION:-}" ]]; then
-    action_label=$(echo "$NOTIFY_ACTION" | cut -d':' -f1)
-    action_command=$(echo "$NOTIFY_ACTION" | cut -d':' -f2- | tr ':' ' ')
+  action_label=$(echo "$NOTIFY_ACTION" | cut -d':' -f1)
+  action_command=$(echo "$NOTIFY_ACTION" | cut -d':' -f2- | tr ':' ' ')
 
-    case "$action_label" in
-        "Reboot")
-            systemctl --user reboot
-            ;;
-        "Shutdown")
-            systemctl --user poweroff
-            ;;
-        "Suspend")
-            systemctl --user suspend
-            ;;
-        "Resume")
-            systemctl --user resume
-            ;;
-        # Update actions open a terminal: run0 needs a TTY to authenticate
-        # and the update tools need to show their progress.
-        "UpdateBootc")
-            exec footclient --app-id=krw-task krw bootc:update
-            ;;
-        "UpdateFirmware")
-            exec footclient --app-id=krw-task krw bootc:fw-update
-            ;;
-        "Update")
-            if [[ -n "$action_command" ]]; then
-                exec footclient --app-id=krw-task krw ${action_command}
-            else
-                echo "Update action missing command"
-                exit 1
-            fi
-            ;;
-        *)
-            echo "Unknown action: $action_label"
-            exit 1
-            ;;
-    esac
+  case "$action_label" in
+    "Reboot")
+      systemctl --user reboot
+      ;;
+    "Shutdown")
+      systemctl --user poweroff
+      ;;
+    "Suspend")
+      systemctl --user suspend
+      ;;
+    "Resume")
+      systemctl --user resume
+      ;;
+    # Update actions open a terminal: run0 needs a TTY to authenticate
+    # and the update tools need to show their progress.
+    "UpdateBootc")
+      exec footclient --app-id=krw-task krw bootc:update
+      ;;
+    "UpdateFirmware")
+      exec footclient --app-id=krw-task krw bootc:fw-update
+      ;;
+    "Update")
+      if [[ -n "$action_command" ]]; then
+        exec footclient --app-id=krw-task krw ${action_command}
+      else
+        echo "Update action missing command"
+        exit 1
+      fi
+      ;;
+    *)
+      echo "Unknown action: $action_label"
+      exit 1
+      ;;
+  esac
 fi
 
 exit 0

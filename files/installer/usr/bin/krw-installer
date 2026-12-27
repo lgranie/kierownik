@@ -101,7 +101,7 @@ rows=()
 while IFS= read -r disk; do
   [[ "$disk" == /dev/zram* ]] && continue
   [[ -n "$boot_disk" && "$disk" == "/dev/$boot_disk" ]] && continue
-  if lsblk -lno MOUNTPOINT "$disk" 2>/dev/null | grep -Eq '^/(boot|sysroot|ostree)'; then
+  if grep -Eq '^/(boot|sysroot|ostree)' < <(lsblk -lno MOUNTPOINT "$disk" 2>/dev/null); then
     continue # live/installer media mounted here, never a target
   fi
   info="$(lsblk -dno SIZE,MODEL,TRAN "$disk" 2>/dev/null || true)"

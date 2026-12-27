@@ -61,7 +61,9 @@ description_of() {
 
 # True when the task needs a positional arg the picker cannot supply.
 needs_arg() {
-  grep -E '#USAGE arg "<' "$1" 2>/dev/null | grep -v 'default=' | grep -q .
+  local usage
+  usage=$(grep -E '#USAGE arg "<' "$1" 2>/dev/null | grep -v 'default=' || true)
+  [[ -n "$usage" ]]
 }
 
 list_groups() {

@@ -26,7 +26,7 @@ function create_user() {
     # Create the user.
     rc=$(
       set +e
-      /usr/sbin/useradd -m -G wheel --uid "$DEFAULT_USER_ID" "$username" > /dev/null
+      /usr/sbin/useradd -m -G wheel --uid "$DEFAULT_USER_ID" "$username" >/dev/null
       echo $?
     )
 
@@ -55,12 +55,12 @@ function create_user() {
 
 # When `cloud-init-main` is enabled it might take care of user creation and other bits, depending on its
 # configuration contained within the WSL image; or the WSL configuration as provided by the host.
-if systemctl is-enabled cloud-init-main.service > /dev/null ; then
+if systemctl is-enabled cloud-init-main.service >/dev/null; then
   gum log -sl info 'cloud-init-main is enabled, skipping user account creation. Waiting for cloud-init to finish.'
 
   # We need to run cloud-init in a sub-shell that disables errexit so we can inspect its error code
   # Without the script exiting.
-  (set +e cloud-init status --wait > /dev/null 2>&1)
+  (set +e cloud-init status --wait >/dev/null 2>&1)
 
   cloud_status=$?
 
@@ -77,7 +77,7 @@ if systemctl is-enabled cloud-init-main.service > /dev/null ; then
   exit 0
 fi
 
-if getent passwd $DEFAULT_USER_ID > /dev/null ; then
+if getent passwd $DEFAULT_USER_ID >/dev/null; then
   gum log -sl info 'User account already exists, skipping creation'
   exit 0
 fi
@@ -86,7 +86,7 @@ gum style --border thick 'Please create a default user account. The username doe
 
 create_user
 
-cat > /etc/sudoers.d/wsluser << EOF
+cat >/etc/sudoers.d/wsluser <<EOF
 # Ensure the WSL initial user can use sudo without a password.
 #
 # Since the user is in the wheel group, this file can be removed

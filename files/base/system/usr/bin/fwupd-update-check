@@ -3,16 +3,16 @@
 set -euo pipefail
 
 check_fwupd_updates() {
-    local updates
-    updates=$(fwupdmgr get-updates 2>&1 || true)
+  local updates
+  updates=$(fwupdmgr get-updates 2>&1 || true)
 
-    if printf "%s" "${updates}" | grep -qiE "no (upgrades|updates|available)|nothing to do"; then
-        return 0
-    fi
+  if grep -qiE "no (upgrades|updates|available)|nothing to do" <<<"${updates}"; then
+    return 0
+  fi
 
-    if printf "%s" "${updates}" | grep -qi "available"; then
-        notify_all "Firmware" "Firmware updates available, run bootc/fw-update task." "UpdateFirmware=Update firmware" "kierownik"
-    fi
+  if grep -qi "available" <<<"${updates}"; then
+    notify_all "Firmware" "Firmware updates available, run bootc/fw-update task." "UpdateFirmware=Update firmware" "kierownik"
+  fi
 }
 
 # Metadata refresh is best-effort (offline machines skip silently).

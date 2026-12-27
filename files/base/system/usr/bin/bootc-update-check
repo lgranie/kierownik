@@ -3,32 +3,32 @@
 set -euo pipefail
 
 check_bootc_updates() {
-    local status
-    status=$(bootc status --format json 2>/dev/null || echo '{}')
+  local status
+  status=$(bootc status --format json 2>/dev/null || echo '{}')
 
-    # Only trust the staged comparison when both fields parse to a value.
-    # A bootc version that renames keys without leaving aliases makes one or
-    # both empty, and comparing an empty field against a real one is a false
-    # "reboot to apply" — so bail out to `bootc update --check` instead.
-    local staged deployed
-    staged=$(echo "$status" | jq -r '.status.staged.version // .status.staged.image // .staged.version // .staged.image // empty' 2>/dev/null || true)
-    deployed=$(echo "$status" | jq -r '.status.booted.version // .status.booted.image // .booted.version // .booted.image // empty' 2>/dev/null || true)
+  # Only trust the staged comparison when both fields parse to a value.
+  # A bootc version that renames keys without leaving aliases makes one or
+  # both empty, and comparing an empty field against a real one is a false
+  # "reboot to apply" — so bail out to `bootc update --check` instead.
+  local staged deployed
+  staged=$(echo "$status" | jq -r '.status.staged.version // .status.staged.image // .staged.version // .staged.image // empty' 2>/dev/null || true)
+  deployed=$(echo "$status" | jq -r '.status.booted.version // .status.booted.image // .booted.version // .booted.image // empty' 2>/dev/null || true)
 
-    if [[ -n "$staged" && -n "$deployed" ]]; then
-        if [[ "$staged" != "$deployed" ]]; then
-            notify_all "Bootc" "Update ready, reboot to apply." "Reboot=Reboot" "kierownik"
-            return
-        fi
+  if [[ -n "$staged" && -n "$deployed" ]]; then
+    if [[ "$staged" != "$deployed" ]]; then
+      notify_all "Bootc" "Update ready, reboot to apply." "Reboot=Reboot" "kierownik"
+      return
     fi
+  fi
 
-    local check_output
-    if check_output=$(bootc update --check 2>&1); then
-        if echo "$check_output" | grep -q "No changes"; then
-            return
-        else
-            notify_all "Bootc" "Update available" "UpdateBootc=Apply & reboot" "kierownik"
-        fi
+  local check_output
+  if check_output=$(bootc update --check 2>&1); then
+    if grep -q "No changes" <<<"$check_output"; then
+      return
+    else
+      notify_all "Bootc" "Update available" "UpdateBootc=Apply & reboot" "kierownik"
     fi
+  fi
 }
 
 check_bootc_updates

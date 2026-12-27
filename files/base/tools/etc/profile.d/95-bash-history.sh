@@ -21,6 +21,7 @@ export HISTSIZE HISTFILESIZE
 if [[ $(declare -p PROMPT_COMMAND 2>/dev/null) == "declare -a"* ]]; then
   [[ " ${PROMPT_COMMAND[*]} " == *" history -a "* ]] || PROMPT_COMMAND=("history -a" "${PROMPT_COMMAND[@]}")
 else
+  # shellcheck disable=SC2178,SC2128 # scalar branch guaranteed by declare -p above
   case ";${PROMPT_COMMAND-};" in
     *";history -a;"*) ;;
     *) PROMPT_COMMAND="history -a${PROMPT_COMMAND:+;$PROMPT_COMMAND}" ;;

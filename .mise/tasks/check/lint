@@ -15,19 +15,31 @@ for r in recipes/krw-*.yml recipes/recipe-*.yml; do
 done
 
 gum log -sl info "2/7 yamllint"
-if ! mise x uv yamllint -- yamllint -d "{extends: default, rules: {line-length: {max: 160}, document-start: disable, truthy: disable}}" recipes/ .github/; then
+if ! mise x -- yamllint -d "{extends: default, rules: {line-length: {max: 160}, document-start: disable, truthy: disable}}" recipes/ .github/; then
   gum log -sl error "yamllint failed"
   fail=1
 fi
 
+# Every tracked file with a bash/sh shebang, plus sourced profile.d fragments
+# (no shebang by design). grub.d/06_timeout excluded: grub fragment, not
+# shell past its exec-tail idiom.
+mapfile -t shell_files < <(git ls-files -z | xargs -0 grep -lzE '^#!.*(bash|sh)([[:space:]]|$)' 2>/dev/null)
+filtered=()
+for f in "${shell_files[@]}"; do
+  [[ "$f" == "files/base/system/etc/grub.d/06_timeout" ]] || filtered+=("$f")
+done
+shell_files=("${filtered[@]}")
+mapfile -t profile_files < <(git ls-files -- '*/etc/profile.d/*.sh')
+
 gum log -sl info "3/7 shellcheck"
-# SC2154: mise USAGE injects $usage_* at runtime; SC2148: profile.d snippets sourced, no shebang by design
-if ! mise x shellcheck -- shellcheck -S warning -e SC2154 -o all \
-  .mise/tasks/build/* .mise/tasks/vm/* .mise/tasks/wp/* \
-  files/installer/usr/bin/krw-installer files/base/system/usr/bin/firstboot \
-  $(find files/scripts -type f -name "*.sh" 2>/dev/null) \
-  $(find files -path '*/kierownik/tasks/*' -type f 2>/dev/null); then
+# SC2154: mise USAGE injects $usage_* at runtime. SC2148 exempt only for
+# profile.d fragments (sourced, no shebang by design).
+if ! mise x -- shellcheck -S warning -e SC2154 -o all "${shell_files[@]}"; then
   gum log -sl error "shellcheck failed"
+  fail=1
+fi
+if ! mise x -- shellcheck -S warning -e SC2154,SC2148 -o all "${profile_files[@]}"; then
+  gum log -sl error "shellcheck (profile.d) failed"
   fail=1
 fi
 
@@ -36,31 +48,27 @@ shfmt_args=(-d -i 2 -ci)
 if [ "${usage_fix:-false}" = "true" ]; then
   shfmt_args=(-w -i 2 -ci)
 fi
-if ! mise x shfmt -- shfmt "${shfmt_args[@]}" \
-  .mise/tasks/build/* .mise/tasks/vm/* .mise/tasks/wp/* \
-  files/installer/usr/bin/krw-installer files/base/system/usr/bin/firstboot \
-  $(find files -name "*.sh" 2>/dev/null) \
-  $(find files -path '*/kierownik/tasks/*' -type f 2>/dev/null); then
+if ! mise x -- shfmt "${shfmt_args[@]}" "${shell_files[@]}" "${profile_files[@]}"; then
   gum log -sl error "shfmt failed"
   fail=1
 fi
 
 gum log -sl info "5/7 actionlint"
-if ! mise x actionlint -- actionlint .github/workflows/*.yml; then
+if ! mise x -- actionlint .github/workflows/*.yml; then
   gum log -sl error "actionlint failed"
   fail=1
 fi
 
 gum log -sl info "6/7 gitleaks"
 # scans full git history; .gitleaks.toml allowlists committed public material (cosign.pub)
-if ! mise x gitleaks -- gitleaks detect -c .gitleaks.toml; then
+if ! mise x -- gitleaks detect -c .gitleaks.toml; then
   gum log -sl error "gitleaks failed"
   fail=1
 fi
 
 gum log -sl info "7/7 codespell"
-# typos only (quiet=3); legit domain words in .codespellignore (uvx avoids mise tool-registry noise)
-if ! mise x uv -- uvx codespell -q 3 --ignore-words .codespellignore .; then
+# typos only (quiet=3); legit domain words in .codespellignore
+if ! mise x -- codespell -q 3 --ignore-words .codespellignore .; then
   gum log -sl error "codespell failed"
   fail=1
 fi

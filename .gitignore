@@ -7,3 +7,5 @@ cosign.key
 *.iso
 *.iso-CHECKSUM
 .build/
+.mise/locks/
+.mise/mise.lock

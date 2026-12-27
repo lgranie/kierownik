@@ -77,7 +77,7 @@ if [[ ${#added[@]} -gt 0 ]]; then
   fi
 fi
 
-if printf '%s\n' ${touched[@]+"${touched[@]}"} | grep -q "firewalld"; then
+if grep -q "firewalld" <<<"$(printf '%s\n' ${touched[@]+"${touched[@]}"})"; then
   if run0 firewall-cmd --reload; then
     gum log -sl info "firewalld reloaded."
   else
