@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://schema.blue-build.org/recipe-v1.json
+---
+# 5290 hardware inventory (lspci): Intel Wireless-AC 8265 (iwlwifi-mvm +
+# iwlbluetooth), Intel HD Audio + i915, Realtek RTS525A reader (no fw pkg).
+# iwlwifi-mld-firmware stays: iwlwifi-mvm-firmware Requires it (packaging).
+# realtek-firmware stays: USB dock ethernet hedge. linux-firmware (catch-all:
+# newer Dell ISH, ice DDP, misc dongles) goes — nothing internal needs it.
+modules:
+  - type: dnf
+    remove:
+      auto-remove: true
+      packages:
+        - alsa-firmware
+        - alsa-tools-firmware
+        - atheros-firmware
+        - brcmfmac-firmware
+        - intel-npu-firmware
+        - linux-firmware
+        - mt7xxx-firmware
+        - nxpwireless-firmware
+        - qcom-wwan-firmware
+        - tiwilink-firmware
+...
