@@ -3,7 +3,7 @@ Description=Check for bootc updates periodically
 
 [Timer]
 OnBootSec=15min
-OnUnitInactiveSec=1h
+OnUnitInactiveSec=4h
 Persistent=true
 
 [Install]
