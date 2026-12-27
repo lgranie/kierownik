@@ -5,7 +5,14 @@ set -oue pipefail
 
 fail=0
 
-gum log -sl info "1/7 bluebuild validate"
+gum log -sl info "1/7 bluebuild validate + Fedora version consistency"
+# image-version in every recipe must agree with the BASE_IMAGE tag in config.
+recipe_versions=$(grep -h '^image-version:' recipes/krw-*.yml | awk '{print $2}' | sort -u || true)
+base_version=$(grep -oE 'fedora-bootc:[0-9]+' .mise/config.toml | cut -d: -f2 || true)
+if [[ $(printf '%s\n' "$recipe_versions" | wc -l) -ne 1 || "$recipe_versions" != "$base_version" ]]; then
+  gum log -sl error "Fedora version mismatch: recipes [$recipe_versions], BASE_IMAGE [$base_version]"
+  fail=1
+fi
 for r in recipes/krw-*.yml recipes/recipe-*.yml; do
   [ -f "$r" ] || continue
   if ! mise x -- bluebuild validate "$r"; then
@@ -15,7 +22,7 @@ for r in recipes/krw-*.yml recipes/recipe-*.yml; do
 done
 
 gum log -sl info "2/7 yamllint"
-if ! mise x -- yamllint -d "{extends: default, rules: {line-length: {max: 160}, document-start: disable, truthy: disable}}" recipes/ .github/; then
+if ! mise x -- yamllint -d "{extends: default, rules: {line-length: {max: 160}, document-start: disable, truthy: disable}}" recipes/ .github/ .woodpecker/; then
   gum log -sl error "yamllint failed"
   fail=1
 fi

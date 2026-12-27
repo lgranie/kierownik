@@ -47,7 +47,11 @@ steps:
       REGISTRY_PASSWORD:
         from_secret: registry_password
     commands:
-      - bluebuild build --push --registry "$REGISTRY_HOST" --registry-namespace "$REGISTRY_NAMESPACE" --username "$REGISTRY_USER" --password "$REGISTRY_PASSWORD" recipes/${RECIPE}
+      - >
+        bluebuild build --push --registry "$REGISTRY_HOST"
+        --registry-namespace "$REGISTRY_NAMESPACE"
+        --username "$REGISTRY_USER" --password "$REGISTRY_PASSWORD"
+        recipes/${RECIPE}
     when:
       - event: [push, manual, cron]
         branch: main
