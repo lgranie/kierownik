@@ -1,6 +1,8 @@
 # yaml-language-server: $schema=https://schema.blue-build.org/recipe-v1.json
 ---
 modules:
+  # python3-botocore + qemu-user-static* (all arches): nothing requires
+  # them; dropping qemu-user-static kills local cross-arch podman builds.
   - type: dnf
     remove:
       auto-remove: true
@@ -11,6 +13,8 @@ modules:
         - nfs-utils
         - nvidia-gpu-firmware
         - openssh-server
+        - python3-botocore
+        - qemu-user-static*
         - rpcbind
         - vim-common
         - vim-data
