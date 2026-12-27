@@ -196,6 +196,11 @@ select_hostname() {
 }
 
 setup() {
+  # Past this point a failure (or Ctrl-C) must abort, not rerun firstboot via
+  # the EXIT/SIGINT traps above — that loops homectl/password forever. No
+  # done-marker is written on failure, so the service retries next boot.
+  trap - EXIT INT
+
   timedatectl set-local-rtc 0
   timedatectl set-timezone "$TIMEZONE"
 
