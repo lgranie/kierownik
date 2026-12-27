@@ -13,6 +13,10 @@ modules:
     system:
       enabled:
         - tuned.service
+      disabled:
+        # D-Bus activated on demand instead of preset-enabled into
+        # graphical.target (see tuned-ppd drop-in in files overlay).
+        - tuned-ppd.service
 
   - type: files
     files:
