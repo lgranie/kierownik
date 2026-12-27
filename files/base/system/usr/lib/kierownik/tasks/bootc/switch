@@ -18,7 +18,7 @@ image_base="${image%%:*}"
 fedora_version=$(jq -r '.status.booted.image.version' <<<"$status" | cut -d. -f1)
 
 list_branches() {
-  local registry="ghcr.io/lgranie/krw-5290"
+  local registry="${image_base}"
   echo "Available branches:"
   skopeo list-tags docker://${registry} 2>&1 | \
     jq -r '.Tags[]' | \
