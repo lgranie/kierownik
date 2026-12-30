@@ -14,8 +14,6 @@ modules:
           packages:
             - intel-media-driver
         - intel-gmmlib
-        - intel-mediasdk
-        - libvpl
         - mesa-vulkan-drivers-freeworld
     replace:
       - from-repo: rpmfusion-nonfree

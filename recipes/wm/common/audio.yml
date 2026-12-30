@@ -5,21 +5,13 @@ modules:
     install:
       install-weak-deps: false
       packages:
-        - alsa-firmware
         - alsa-lib
         - pipewire
         - pipewire-alsa
         - pipewire-pulseaudio
         - pipewire-utils
-        - wireplumber
 
   - type: files
     files:
       - source: wm/common/audio
         destination: /
-
-  - type: script
-    snippets:
-      - |
-        # Ensure realtime group exists for audio
-        groupadd -r realtime 2>/dev/null || true
