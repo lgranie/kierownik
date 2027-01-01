@@ -1,0 +1,21 @@
+[Desktop Entry]
+Name=Herdr TUI
+GenericName=Terminal Workspace Manager
+Comment=Terminal workspace manager for AI coding agents
+TryExec=herdr
+Exec=footclient --app-id=herdr herdr
+Icon=herdr
+Terminal=false
+Type=Application
+Categories=Development;ConsoleOnly;
+StartupWMClass=herdr
+StartupNotify=false
+Actions=tui-server-stop;tui-reload-config
+
+[Desktop Action tui-server-stop]
+Name=Stop TUI Server
+Exec=herdr server stop
+
+[Desktop Action tui-reload-config]
+Name=Reload TUI Config
+Exec=herdr server reload-config
